@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { formatDateKey, todayStr } from "@/lib/date";
-import type { MealType } from "@/lib/types";
+import type { LoggedFoodInput, MealType } from "@/lib/types";
 import { MEAL_TYPES, mealMeta } from "@/lib/mealMeta";
 import AddFoodSheet from "@/components/AddFoodSheet";
 import ToastHost, { useToast } from "@/components/Toast";
 import Link from "next/link";
-import { Plus, Droplet, Minus, Flame } from "lucide-react";
+import { Plus, Droplet, Minus, Flame, Beef } from "lucide-react";
 import { useMealsForDate } from "@/features/meals/hooks/useMealsForDate";
 import { useDashboardProfile } from "@/features/profile/hooks/useDashboardProfile";
 import { useUserTimezone } from "@/features/profile/hooks/useUserTimezone";
@@ -33,6 +33,7 @@ export default function DashboardPage() {
   const {
     meals,
     total: consumed,
+    macros,
     loading: mealsLoading,
     error: mealsError,
     addMeal: addMealForDate,
@@ -41,8 +42,8 @@ export default function DashboardPage() {
   const [sheetType, setSheetType] = useState<MealType | null>(null);
   const { message, show } = useToast();
 
-  async function addMeal(type: MealType, name: string, calories: number) {
-    await addMealForDate(type, name, calories);
+  async function addMeal(type: MealType, input: LoggedFoodInput) {
+    await addMealForDate(type, input);
     show(`Added to ${mealMeta(type).label}`);
   }
 
@@ -84,6 +85,11 @@ export default function DashboardPage() {
   const net = consumed - goal;
   const netIsGood =
     goalType === "lose" ? net <= 0 : goalType === "gain" ? net >= 0 : Math.abs(net) <= 150;
+
+  // Macros only show once at least one logged item today actually has that
+  // nutrient — most of the time a legacy or manual entry won't, and "0g"
+  // would misleadingly read as "you ate none" rather than "unknown".
+  const hasAnyMacros = macros.proteinCount > 0 || macros.carbsCount > 0 || macros.fatCount > 0;
 
   return (
     <div className="flex flex-col gap-4 animate-fade-in">
@@ -183,6 +189,40 @@ export default function DashboardPage() {
           Surplus/deficit is measured against your daily calorie target — set it from Profile.
         </p>
       </div>
+
+      {hasAnyMacros && (
+        <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-card">
+          <div className="flex items-center gap-2 text-sm font-semibold text-gray-900 mb-3">
+            <Beef size={16} className="text-dinner" />
+            Macros today
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div>
+              <div className="text-lg font-extrabold text-gray-900">
+                {macros.proteinCount > 0 ? `${Math.round(macros.protein_g)}g` : "—"}
+              </div>
+              <div className="text-[11px] text-gray-500">Protein</div>
+            </div>
+            <div>
+              <div className="text-lg font-extrabold text-gray-900">
+                {macros.carbsCount > 0 ? `${Math.round(macros.carbs_g)}g` : "—"}
+              </div>
+              <div className="text-[11px] text-gray-500">Carbs</div>
+            </div>
+            <div>
+              <div className="text-lg font-extrabold text-gray-900">
+                {macros.fatCount > 0 ? `${Math.round(macros.fat_g)}g` : "—"}
+              </div>
+              <div className="text-[11px] text-gray-500">Fat</div>
+            </div>
+          </div>
+          {(macros.proteinCount < meals.length || macros.carbsCount < meals.length || macros.fatCount < meals.length) && (
+            <p className="text-[11px] text-gray-400 mt-3 leading-relaxed">
+              Some of today&apos;s meals don&apos;t have macro data (manual entries or older logs) — totals only count items that do.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-card">
         <div className="flex items-center justify-between mb-3">
@@ -298,8 +338,8 @@ export default function DashboardPage() {
         meta={sheetMeta}
         items={sheetType ? meals.filter((m) => m.type === sheetType) : []}
         onClose={() => setSheetType(null)}
-        onAdd={async (name, calories) => {
-          if (sheetType) await addMeal(sheetType, name, calories);
+        onAdd={async (input) => {
+          if (sheetType) await addMeal(sheetType, input);
         }}
         onRemove={removeMeal}
       />

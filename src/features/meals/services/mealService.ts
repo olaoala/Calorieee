@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import { assertDateKey } from "@/lib/date";
-import type { Meal, MealType } from "@/lib/types";
+import type { LoggedFoodInput, Meal, MealType } from "@/lib/types";
 
 export async function getMealsForDate(userId: string, date: string): Promise<Meal[]> {
   assertDateKey(date);
@@ -44,8 +44,7 @@ export async function addMealForDate(
   userId: string,
   date: string,
   type: MealType,
-  name: string,
-  calories: number,
+  input: LoggedFoodInput,
   scheduleId?: string
 ): Promise<void> {
   assertDateKey(date);
@@ -54,8 +53,18 @@ export async function addMealForDate(
     user_id: userId,
     date,
     type,
-    name,
-    calories,
+    name: input.name,
+    calories: input.calories,
+    protein_g: input.protein_g,
+    carbs_g: input.carbs_g,
+    fat_g: input.fat_g,
+    fiber_g: input.fiber_g,
+    sugar_g: input.sugar_g,
+    sodium_mg: input.sodium_mg,
+    source: input.source,
+    source_id: input.source_id,
+    serving_qty: input.serving_qty,
+    serving_unit: input.serving_unit,
     ...(scheduleId ? { schedule_id: scheduleId } : {}),
   });
 
