@@ -17,7 +17,8 @@ export const viewport: Viewport = {
   themeColor: "#2f855a",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  // No maximumScale: people who need magnification must be able to pinch-zoom
+  // (WCAG 1.4.4). iOS focus-zoom is prevented in globals.css instead.
   viewportFit: "cover",
 };
 
