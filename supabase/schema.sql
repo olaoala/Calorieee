@@ -363,6 +363,7 @@ alter table public.meal_plan_items add column if not exists position integer not
 create or replace function public.apply_meal_plan(p_plan_id uuid, p_target_date date)
 returns integer
 language plpgsql
+set search_path = public, pg_temp
 as $$
 declare
   v_inserted integer;
@@ -396,7 +397,7 @@ begin
 end;
 $$;
 
-revoke all on function public.apply_meal_plan(uuid, date) from public;
+revoke all on function public.apply_meal_plan(uuid, date) from public, anon;
 grant execute on function public.apply_meal_plan(uuid, date) to authenticated;
 
 -- ---------- Force PostgREST to pick up the schema changes above ----------
@@ -406,3 +407,33 @@ grant execute on function public.apply_meal_plan(uuid, date) to authenticated;
 -- in the schema cache" even though the column exists). This makes the
 -- reload explicit and safe to re-run.
 notify pgrst, 'reload schema';
+
+-- ---------- Atomic meal schedule save ----------
+create or replace function public.replace_meal_schedule(items jsonb)
+returns setof public.meal_schedule
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Not signed in' using errcode = '28000';
+  end if;
+  if items is null or jsonb_typeof(items) <> 'array' or jsonb_array_length(items) > 20 then
+    raise exception 'A schedule must be a list of at most 20 slots' using errcode = '22023';
+  end if;
+
+  delete from public.meal_schedule where user_id = uid;
+
+  return query
+    insert into public.meal_schedule (user_id, position, type, label)
+    select uid, (e.ord - 1)::int, e.value ->> 'type', e.value ->> 'label'
+    from jsonb_array_elements(items) with ordinality as e(value, ord)
+    returning *;
+end;
+$$;
+
+revoke all on function public.replace_meal_schedule(jsonb) from public, anon;
+grant execute on function public.replace_meal_schedule(jsonb) to authenticated;

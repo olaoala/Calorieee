@@ -38,8 +38,9 @@ describe("reusable meal plans: declared schema", () => {
   });
 
   it("restricts apply_meal_plan to authenticated callers only", () => {
-    expect(schema).toContain("revoke all on function public.apply_meal_plan(uuid, date) from public;");
+    expect(schema).toContain("revoke all on function public.apply_meal_plan(uuid, date) from public, anon;");
     expect(schema).toContain("grant execute on function public.apply_meal_plan(uuid, date) to authenticated;");
+    expect(schema).toMatch(/apply_meal_plan[\s\S]*?set search_path = public, pg_temp/);
   });
 });
 
