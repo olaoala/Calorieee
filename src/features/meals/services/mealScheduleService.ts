@@ -20,21 +20,17 @@ export async function getMealSchedule(userId: string): Promise<MealScheduleItem[
   return (data ?? []) as MealScheduleItem[];
 }
 
+// Replaces the caller's whole schedule in ONE database transaction
+// (replace_meal_schedule). If anything fails, the previous schedule is kept.
 export async function replaceMealSchedule(
-  userId: string,
+  _userId: string,
   items: { type: MealType; label: string }[]
 ): Promise<MealScheduleItem[]> {
   const supabase = createClient();
-  const { error: deleteError } = await supabase.from("meal_schedule").delete().eq("user_id", userId);
-  if (deleteError) throw deleteError;
-
-  if (items.length === 0) return [];
-  const { data, error } = await supabase
-    .from("meal_schedule")
-    .insert(items.map((item, position) => ({ ...item, user_id: userId, position })))
-    .select("*")
-    .order("position", { ascending: true });
+  const { data, error } = await supabase.rpc("replace_meal_schedule", {
+    items: items.map(({ type, label }) => ({ type, label })),
+  });
 
   if (error) throw error;
-  return (data ?? []) as MealScheduleItem[];
+  return ((data ?? []) as MealScheduleItem[]).sort((a, b) => a.position - b.position);
 }
