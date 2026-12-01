@@ -70,19 +70,20 @@ export async function GET(request: NextRequest) {
   if (profilesError) {
     return NextResponse.json({ error: profilesError.message }, { status: 500 });
   }
+  // One bad profile must not stop everyone else's reminders: skip that
+  // user's reminders and report how many were skipped.
   const timezoneByUser = new Map<string, string>();
   for (const profile of profiles ?? []) {
     const { id, timezone } = profile as { id: string; timezone: string | null };
-    if (!isValidTimeZone(timezone)) {
-      return NextResponse.json({ error: "A profile has a missing or invalid timezone" }, { status: 500 });
-    }
-    timezoneByUser.set(id, timezone);
+    if (isValidTimeZone(timezone)) timezoneByUser.set(id, timezone);
   }
-  if (userIds.some((userId) => !timezoneByUser.has(userId))) {
-    return NextResponse.json({ error: "A reminder owner has no profile timezone" }, { status: 500 });
+  const usable = (reminders as ReminderRow[]).filter((r) => timezoneByUser.has(r.user_id));
+  const skippedNoTimezone = reminders.length - usable.length;
+  if (skippedNoTimezone > 0) {
+    console.error(`send-reminders: skipped ${skippedNoTimezone} reminder(s) whose owner has no valid timezone`);
   }
 
-  const due = (reminders as ReminderRow[]).filter((r) => {
+  const due = usable.filter((r) => {
     const local = localParts(timezoneByUser.get(r.user_id)!, now);
     if (r.last_sent_date === local.date) return false;
     const diff = local.minutes - timeToMinutes(r.time);
@@ -113,9 +114,30 @@ export async function GET(request: NextRequest) {
   let failed = 0;
   const staleSubIds: string[] = [];
 
+  let skippedAlreadyClaimed = 0;
+
   await Promise.all(
     due.map(async (reminder) => {
       const subs = subsByUser.get(reminder.user_id) ?? [];
+      const local = localParts(timezoneByUser.get(reminder.user_id)!, now);
+
+      // Claim the reminder for today BEFORE sending. If two runs overlap,
+      // only the one whose update matches a row sends the notification.
+      let claim = supabase
+        .from("reminders")
+        .update({ last_sent_date: local.date })
+        .eq("id", reminder.id);
+      claim = reminder.last_sent_date === null
+        ? claim.is("last_sent_date", null)
+        : claim.eq("last_sent_date", reminder.last_sent_date);
+      const { data: claimed, error: claimError } = await claim.select("id");
+      if (claimError || !claimed || claimed.length === 0) {
+        skippedAlreadyClaimed += 1;
+        return;
+      }
+
+      let delivered = 0;
+      let transientFailures = 0;
       const payload = JSON.stringify({
         title: "Calorie Tracker",
         body: reminder.label,
@@ -133,28 +155,35 @@ export async function GET(request: NextRequest) {
               payload
             );
             sent += 1;
+            delivered += 1;
           } catch (err) {
             failed += 1;
+            let stale = false;
             if (
               err instanceof InvalidPushEndpointError ||
               err instanceof UnsafePushAddressError
             ) {
-              staleSubIds.push(sub.id);
+              stale = true;
             }
             const statusCode = (err as { statusCode?: number }).statusCode;
             if (statusCode === 404 || statusCode === 410) {
-              staleSubIds.push(sub.id);
+              stale = true;
             }
+            if (stale) staleSubIds.push(sub.id);
+            else transientFailures += 1;
           }
         })
       );
 
-      const timeZone = timezoneByUser.get(reminder.user_id)!;
-      const local = localParts(timeZone, now);
-      await supabase
-        .from("reminders")
-        .update({ last_sent_date: local.date })
-        .eq("id", reminder.id);
+      // Nothing got through and at least one failure looked temporary:
+      // release the claim so the next run (within the grace window) retries.
+      if (delivered === 0 && transientFailures > 0) {
+        await supabase
+          .from("reminders")
+          .update({ last_sent_date: reminder.last_sent_date })
+          .eq("id", reminder.id)
+          .eq("last_sent_date", local.date);
+      }
     })
   );
 
@@ -168,5 +197,7 @@ export async function GET(request: NextRequest) {
     sent,
     failed,
     cleaned: staleSubIds.length,
+    skippedAlreadyClaimed,
+    skippedNoTimezone,
   });
 }
