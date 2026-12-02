@@ -4,15 +4,26 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import FoodSearch from "@/components/FoodSearch";
 import type { MealTypeMeta } from "@/lib/mealMeta";
-import type { Meal } from "@/lib/types";
+import type { LoggedFoodInput, Meal } from "@/lib/types";
+import { EMPTY_NUTRITION } from "@/lib/types";
 
 interface AddFoodSheetProps {
   open: boolean;
   meta: MealTypeMeta | null;
   items: Meal[];
   onClose: () => void;
-  onAdd: (name: string, calories: number) => Promise<void> | void;
+  onAdd: (input: LoggedFoodInput) => Promise<void> | void;
   onRemove: (id: string) => Promise<void> | void;
+}
+
+// Shows protein/carbs/fat for a logged item when at least one is known;
+// unknown nutrients (null) are left out rather than shown as "0".
+function macroSummary(m: Meal): string | null {
+  const parts: string[] = [];
+  if (m.protein_g !== null) parts.push(`${Math.round(m.protein_g)}g P`);
+  if (m.carbs_g !== null) parts.push(`${Math.round(m.carbs_g)}g C`);
+  if (m.fat_g !== null) parts.push(`${Math.round(m.fat_g)}g F`);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export default function AddFoodSheet({
@@ -26,15 +37,24 @@ export default function AddFoodSheet({
   const [name, setName] = useState("");
   const [calories, setCalories] = useState("");
   const [saving, setSaving] = useState(false);
+  const [picked, setPicked] = useState<LoggedFoodInput | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const cal = parseInt(calories, 10);
     if (!name.trim() || isNaN(cal)) return;
     setSaving(true);
-    await onAdd(name.trim(), cal);
+    // A search pick carries its own macros/source/portion; typing the name
+    // or calories by hand after picking one invalidates that snapshot, so
+    // only use it when the name still matches exactly what was picked.
+    const input: LoggedFoodInput =
+      picked && picked.name === name.trim() && picked.calories === cal
+        ? picked
+        : { ...EMPTY_NUTRITION, name: name.trim(), calories: cal, source: "manual" };
+    await onAdd(input);
     setName("");
     setCalories("");
+    setPicked(null);
     setSaving(false);
   }
 
@@ -78,34 +98,39 @@ export default function AddFoodSheet({
                 <span className="text-xs font-bold text-gray-700">{subtotal} cal</span>
               </div>
               <ul className="flex flex-col divide-y divide-gray-100 max-h-40 overflow-y-auto">
-                {items.map((m) => (
-                  <li
-                    key={m.id}
-                    className="flex justify-between items-center px-3.5 py-2 text-sm"
-                  >
-                    <span className="text-gray-800 truncate">{m.name}</span>
-                    <span className="flex items-center gap-3 shrink-0">
-                      <span className="text-gray-500 text-xs">{m.calories} cal</span>
-                      <button
-                        onClick={() => onRemove(m.id)}
-                        aria-label={`Remove ${m.name}`}
-                        className="text-gray-300 hover:text-danger"
-                      >
-                        <X size={13} />
-                      </button>
-                    </span>
-                  </li>
-                ))}
+                {items.map((m) => {
+                  const macros = macroSummary(m);
+                  return (
+                    <li
+                      key={m.id}
+                      className="flex justify-between items-center px-3.5 py-2 text-sm"
+                    >
+                      <span className="min-w-0">
+                        <span className="text-gray-800 truncate block">{m.name}</span>
+                        {macros && <span className="text-[11px] text-gray-400">{macros}</span>}
+                      </span>
+                      <span className="flex items-center gap-3 shrink-0">
+                        <span className="text-gray-500 text-xs">{m.calories} cal</span>
+                        <button
+                          onClick={() => onRemove(m.id)}
+                          aria-label={`Remove ${m.name}`}
+                          className="text-gray-300 hover:text-danger"
+                        >
+                          <X size={13} />
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
 
-          <FoodSearch
-            onUse={(foodName, cal) => {
-              setName(foodName);
-              setCalories(String(cal));
-            }}
-          />
+          <FoodSearch onUse={(input) => {
+            setPicked(input);
+            setName(input.name);
+            setCalories(String(input.calories));
+          }} />
           <form onSubmit={submit} className="flex flex-wrap gap-2">
             <input
               value={name}

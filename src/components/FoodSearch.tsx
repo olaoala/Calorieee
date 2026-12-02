@@ -7,10 +7,12 @@ import {
   computeCaloriesFromApiUnit,
   formatQuantity,
   parseApiServing,
+  scaleFoodNutrients,
 } from "@/lib/foodUnits";
+import type { LoggedFoodInput } from "@/lib/types";
 
 interface FoodSearchProps {
-  onUse: (name: string, calories: number) => void;
+  onUse: (input: LoggedFoodInput) => void;
 }
 
 const SOURCE_LABEL: Record<FoodResult["source"], string> = {
@@ -34,12 +36,19 @@ export default function FoodSearch({ onUse }: FoodSearchProps) {
   }
 
   function confirmUse() {
-    if (!picked) return;
-    if (!apiServing) return;
+    if (!picked || !apiServing) return;
     const qtyNum = parseFloat(qty) || 0;
     const calories = computeCaloriesFromApiUnit(picked.caloriesPerUnit, apiServing.quantity, qtyNum);
     const label = `${picked.name} (${formatQuantity(qtyNum)} ${apiServing.unit})`;
-    onUse(label, calories);
+    onUse({
+      name: label,
+      calories,
+      ...scaleFoodNutrients(picked, apiServing.quantity, qtyNum),
+      source: picked.source,
+      source_id: picked.id,
+      serving_qty: qtyNum,
+      serving_unit: apiServing.unit,
+    });
     setPicked(null);
     setQuery("");
     setQty("1");
@@ -80,6 +89,7 @@ export default function FoodSearch({ onUse }: FoodSearchProps) {
                 <div className="text-xs text-gray-400">
                   {Math.round(result.caloriesPerUnit)} cal / {result.unitLabel} -{" "}
                   {SOURCE_LABEL[result.source]}
+                  {result.proteinG !== null && ` · ${Math.round(result.proteinG)}g protein`}
                 </div>
               </button>
             </li>

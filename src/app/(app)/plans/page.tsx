@@ -2,9 +2,10 @@
 
 import { useState, useMemo, useRef } from "react";
 import { addCalendarDays, formatDateKey, todayStr } from "@/lib/date";
-import type { MealScheduleItem, MealType } from "@/lib/types";
+import type { LoggedFoodInput, MealScheduleItem, MealType } from "@/lib/types";
 import { MEAL_TYPES, mealMeta } from "@/lib/mealMeta";
 import AddFoodSheet from "@/components/AddFoodSheet";
+import SavedPlansSection from "@/components/SavedPlansSection";
 import ToastHost, { useToast } from "@/components/Toast";
 import { Plus } from "lucide-react";
 import { useMealsForDate } from "@/features/meals/hooks/useMealsForDate";
@@ -17,12 +18,14 @@ export default function PlansPage() {
   const today = profile ? todayStr(profile.timezone) : "";
   const dateForView = selectedDate || today;
   const {
+    userId,
     meals,
     total,
     loading: mealsLoading,
     error: mealsError,
     addMeal: addMealForDate,
     removeMeal,
+    reload: reloadMeals,
   } = useMealsForDate(dateForView);
   const [sheetSlot, setSheetSlot] = useState<MealScheduleItem | null>(null);
   const [scheduleLabel, setScheduleLabel] = useState("");
@@ -50,8 +53,8 @@ export default function PlansPage() {
     });
   }, [today]);
 
-  async function addMeal(type: MealType, name: string, calories: number) {
-    await addMealForDate(type, name, calories, sheetSlot?.id.startsWith("default-") ? undefined : sheetSlot?.id);
+  async function addMeal(type: MealType, input: LoggedFoodInput) {
+    await addMealForDate(type, input, sheetSlot?.id.startsWith("default-") ? undefined : sheetSlot?.id);
     show(
       dateForView === today
         ? `Added to today's ${mealMeta(type).label}`
@@ -87,6 +90,15 @@ export default function PlansPage() {
     void saveSchedule(schedule.filter((_, itemIndex) => itemIndex !== index).map(({ type, label }) => ({ type, label })));
   }
 
+  function handlePlanApplied(count: number, planName: string) {
+    show(
+      count > 0
+        ? `Added ${count} meal${count === 1 ? "" : "s"} from "${planName}" to ${applyLabel}`
+        : `"${planName}" has no items to add yet`
+    );
+    void reloadMeals();
+  }
+
   const goal = profile?.daily_goal ?? 2000;
   const loading = mealsLoading || profileLoading || !today;
   const selectedLabel = dateForView ? formatDateKey(dateForView, {
@@ -94,6 +106,11 @@ export default function PlansPage() {
     month: "short",
     day: "numeric",
   }) : "";
+  const applyLabel = dateForView
+    ? dateForView === today
+      ? "today"
+      : formatDateKey(dateForView, { month: "short", day: "numeric" })
+    : "";
 
   if (!profileLoading && !profile) {
     return (
@@ -254,13 +271,20 @@ export default function PlansPage() {
         </div>
       )}
 
+      <SavedPlansSection
+        userId={userId}
+        targetDate={dateForView}
+        targetDateLabel={applyLabel}
+        onApplied={handlePlanApplied}
+      />
+
       <AddFoodSheet
         open={sheetSlot !== null}
         meta={sheetSlot ? mealMeta(sheetSlot.type) : null}
         items={sheetSlot ? itemsForSlot(sheetSlot) : []}
         onClose={() => setSheetSlot(null)}
-        onAdd={async (name, calories) => {
-          if (sheetSlot) await addMeal(sheetSlot.type, name, calories);
+        onAdd={async (input) => {
+          if (sheetSlot) await addMeal(sheetSlot.type, input);
         }}
         onRemove={removeMeal}
       />

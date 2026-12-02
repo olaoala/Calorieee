@@ -1,6 +1,41 @@
 export type MealType = "breakfast" | "lunch" | "dinner" | "snack";
 export type GoalType = "lose" | "maintain" | "gain";
 
+// Where a nutrition value came from. "manual" means the user typed the
+// calorie count directly with no macro data attached.
+export type FoodSource = "usda" | "off" | "local" | "manual";
+
+// Shared across a logged meal and a reusable template: a snapshot of
+// nutrition values plus where they came from. Every nutrient is
+// independently nullable — a provider or manual entry may not supply all
+// of them, and an unknown value stays null rather than being invented.
+// See ARCHITECTURE-AND-REMEDIATION-PLAN.md section 4.
+export interface NutritionFields {
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  fiber_g: number | null;
+  sugar_g: number | null;
+  sodium_mg: number | null;
+  source: FoodSource | null;
+  source_id: string | null;
+  serving_qty: number | null;
+  serving_unit: string | null;
+}
+
+export const EMPTY_NUTRITION: NutritionFields = {
+  protein_g: null,
+  carbs_g: null,
+  fat_g: null,
+  fiber_g: null,
+  sugar_g: null,
+  sodium_mg: null,
+  source: null,
+  source_id: null,
+  serving_qty: null,
+  serving_unit: null,
+};
+
 export interface Profile {
   id: string;
   full_name: string | null;
@@ -26,7 +61,7 @@ export interface WeightLog {
   weight_kg: number;
 }
 
-export interface Meal {
+export interface Meal extends NutritionFields {
   id: string;
   user_id: string;
   date: string; // YYYY-MM-DD
@@ -36,7 +71,17 @@ export interface Meal {
   calories: number;
 }
 
-export interface MealTemplate {
+// What logging a food (from search or manually) hands to the meals/
+// templates services. Keeping this as one object instead of positional
+// arguments is what let nutrition fields fold into meal logging and saved
+// plans without every call site growing a long, easy-to-mis-order
+// parameter list.
+export interface LoggedFoodInput extends NutritionFields {
+  name: string;
+  calories: number;
+}
+
+export interface MealTemplate extends NutritionFields {
   id: string;
   user_id: string;
   name: string;
@@ -54,6 +99,12 @@ export interface MealPlanItem {
   id: string;
   plan_id: string;
   template_id: string;
+  position: number;
+}
+
+// A plan item joined with the template it points at, for display/editing.
+export interface MealPlanItemWithTemplate extends MealPlanItem {
+  template: MealTemplate;
 }
 
 export interface MealScheduleItem {

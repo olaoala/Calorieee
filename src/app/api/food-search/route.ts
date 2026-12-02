@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchLocalFoods } from "@/lib/localFoods";
+import {
+  extractOffMacros,
+  extractUsdaEnergy,
+  extractUsdaMacros,
+  type OffNutriments,
+  type UsdaNutrient,
+} from "@/lib/nutritionParsing";
 import type { FoodResult } from "@/features/food-search/types";
-
-interface UsdaNutrient {
-  nutrientName?: string;
-  unitName?: string;
-  value?: number;
-}
 
 interface UsdaFood {
   fdcId: number;
@@ -16,11 +17,6 @@ interface UsdaFood {
   servingSize?: number;
   servingSizeUnit?: string;
   foodNutrients?: UsdaNutrient[];
-}
-
-interface OffNutriments {
-  "energy-kcal_100g"?: number;
-  "energy-kcal_serving"?: number;
 }
 
 interface OffProduct {
@@ -46,10 +42,9 @@ async function searchUSDA(query: string): Promise<FoodResult[]> {
 
     return foods
       .map((f): FoodResult | null => {
-        const energy = (f.foodNutrients ?? []).find(
-          (n) => n.nutrientName === "Energy" && n.unitName === "KCAL"
-        );
-        if (!energy || typeof energy.value !== "number") return null;
+        const nutrients = f.foodNutrients ?? [];
+        const energy = extractUsdaEnergy(nutrients);
+        if (energy === null) return null;
 
         const isBranded = f.dataType === "Branded";
         const unitLabel =
@@ -62,8 +57,9 @@ async function searchUSDA(query: string): Promise<FoodResult[]> {
           source: "usda",
           name: f.description,
           brand: f.brandOwner,
-          caloriesPerUnit: energy.value,
+          caloriesPerUnit: energy,
           unitLabel,
+          ...extractUsdaMacros(nutrients),
         };
       })
       .filter((f): f is FoodResult => f !== null);
@@ -90,8 +86,9 @@ async function searchOFF(query: string): Promise<FoodResult[]> {
         const name = p.product_name || p.generic_name;
         if (!name) return null;
 
-        const kcalServing = p.nutriments?.["energy-kcal_serving"];
-        const kcal100 = p.nutriments?.["energy-kcal_100g"];
+        const nutriments = p.nutriments ?? {};
+        const kcalServing = nutriments["energy-kcal_serving"];
+        const kcal100 = nutriments["energy-kcal_100g"];
 
         if (typeof kcalServing === "number" && p.serving_size) {
           return {
@@ -101,6 +98,7 @@ async function searchOFF(query: string): Promise<FoodResult[]> {
             brand: p.brands,
             caloriesPerUnit: kcalServing,
             unitLabel: `1 serving (${p.serving_size})`,
+            ...extractOffMacros(nutriments, "serving"),
           };
         }
         if (typeof kcal100 === "number") {
@@ -111,6 +109,7 @@ async function searchOFF(query: string): Promise<FoodResult[]> {
             brand: p.brands,
             caloriesPerUnit: kcal100,
             unitLabel: "100 g",
+            ...extractOffMacros(nutriments, "100g"),
           };
         }
         return null;

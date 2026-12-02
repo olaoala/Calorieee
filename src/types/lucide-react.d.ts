@@ -42,4 +42,8 @@ declare module "lucide-react" {
   export const Ruler: LucideIcon;
   export const Activity: LucideIcon;
   export const ChevronDown: LucideIcon;
+  export const ChevronUp: LucideIcon;
+  export const Pencil: LucideIcon;
+  export const Trash2: LucideIcon;
+  export const Beef: LucideIcon;
 }
