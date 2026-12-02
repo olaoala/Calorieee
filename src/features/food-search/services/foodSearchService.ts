@@ -1,12 +1,22 @@
 import type { FoodResult } from "@/features/food-search/types";
 
-export async function searchFoods(query: string): Promise<FoodResult[]> {
+export interface FoodSearchResponse {
+  results: FoodResult[];
+  /** True when at least one outside food database failed or timed out. */
+  degraded: boolean;
+}
+
+export async function searchFoods(query: string): Promise<FoodSearchResponse> {
   const trimmed = query.trim();
-  if (trimmed.length < 2) return [];
+  if (trimmed.length < 2) return { results: [], degraded: false };
 
   const response = await fetch(`/api/food-search?q=${encodeURIComponent(trimmed)}`);
-  if (!response.ok) throw new Error("Could not search foods.");
+  const data = (await response.json().catch(() => ({}))) as {
+    results?: FoodResult[];
+    degraded?: boolean;
+    error?: string;
+  };
+  if (!response.ok) throw new Error(data.error ?? "Could not search foods. Please try again.");
 
-  const data = (await response.json()) as { results?: FoodResult[] };
-  return data.results ?? [];
+  return { results: data.results ?? [], degraded: data.degraded === true };
 }
