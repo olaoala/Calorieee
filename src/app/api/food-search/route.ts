@@ -1,140 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchLocalFoods } from "@/lib/localFoods";
-import {
-  extractOffMacros,
-  extractUsdaEnergy,
-  extractUsdaMacros,
-  type OffNutriments,
-  type UsdaNutrient,
-} from "@/lib/nutritionParsing";
-import type { FoodResult } from "@/features/food-search/types";
+import { mergeFoodResults } from "@/lib/foodSearch";
+import { searchOff, searchUsda } from "@/lib/foodProviders";
 
-interface UsdaFood {
-  fdcId: number;
-  description: string;
-  dataType?: string;
-  brandOwner?: string;
-  servingSize?: number;
-  servingSizeUnit?: string;
-  foodNutrients?: UsdaNutrient[];
-}
-
-interface OffProduct {
-  code?: string;
-  product_name?: string;
-  generic_name?: string;
-  brands?: string;
-  serving_size?: string;
-  nutriments?: OffNutriments;
-}
-
-const FDC_API_KEY = process.env.FDC_API_KEY || "DEMO_KEY";
-
-async function searchUSDA(query: string): Promise<FoodResult[]> {
-  try {
-    const url = `https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(
-      query
-    )}&pageSize=8&api_key=${FDC_API_KEY}`;
-    const res = await fetch(url, { next: { revalidate: 0 } });
-    if (!res.ok) return [];
-    const data: { foods?: UsdaFood[] } = await res.json();
-    const foods = data.foods ?? [];
-
-    return foods
-      .map((f): FoodResult | null => {
-        const nutrients = f.foodNutrients ?? [];
-        const energy = extractUsdaEnergy(nutrients);
-        if (energy === null) return null;
-
-        const isBranded = f.dataType === "Branded";
-        const unitLabel =
-          isBranded && f.servingSize && f.servingSizeUnit
-            ? `${f.servingSize}${f.servingSizeUnit}`
-            : "100 g";
-
-        return {
-          id: String(f.fdcId),
-          source: "usda",
-          name: f.description,
-          brand: f.brandOwner,
-          caloriesPerUnit: energy,
-          unitLabel,
-          ...extractUsdaMacros(nutrients),
-        };
-      })
-      .filter((f): f is FoodResult => f !== null);
-  } catch {
-    return [];
-  }
-}
-
-async function searchOFF(query: string): Promise<FoodResult[]> {
-  try {
-    const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
-      query
-    )}&search_simple=1&action=process&json=1&page_size=8`;
-    const res = await fetch(url, {
-      headers: { "User-Agent": "CalorieTracker/1.0 (personal project)" },
-      next: { revalidate: 0 },
-    });
-    if (!res.ok) return [];
-    const data: { products?: OffProduct[] } = await res.json();
-    const products = data.products ?? [];
-
-    return products
-      .map((p): FoodResult | null => {
-        const name = p.product_name || p.generic_name;
-        if (!name) return null;
-
-        const nutriments = p.nutriments ?? {};
-        const kcalServing = nutriments["energy-kcal_serving"];
-        const kcal100 = nutriments["energy-kcal_100g"];
-
-        if (typeof kcalServing === "number" && p.serving_size) {
-          return {
-            id: p.code ?? name,
-            source: "off",
-            name,
-            brand: p.brands,
-            caloriesPerUnit: kcalServing,
-            unitLabel: `1 serving (${p.serving_size})`,
-            ...extractOffMacros(nutriments, "serving"),
-          };
-        }
-        if (typeof kcal100 === "number") {
-          return {
-            id: p.code ?? name,
-            source: "off",
-            name,
-            brand: p.brands,
-            caloriesPerUnit: kcal100,
-            unitLabel: "100 g",
-            ...extractOffMacros(nutriments, "100g"),
-          };
-        }
-        return null;
-      })
-      .filter((f): f is FoodResult => f !== null);
-  } catch {
-    return [];
-  }
-}
+const MIN_QUERY_LENGTH = 2;
+const MAX_QUERY_LENGTH = 80;
 
 // Combines two free food databases so we get good coverage of both
 // generic/whole foods (USDA FoodData Central) and packaged/branded
-// products (Open Food Facts), without paying for a commercial API.
+// products (Open Food Facts), plus a curated list of Nigerian and
+// African dishes that those databases barely cover.
 export async function GET(request: NextRequest) {
-  const q = request.nextUrl.searchParams.get("q")?.trim();
-  if (!q || q.length < 2) {
-    return NextResponse.json({ results: [] });
+  const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
+
+  if (q.length < MIN_QUERY_LENGTH) {
+    return NextResponse.json({ results: [], providers: {}, degraded: false });
+  }
+  if (q.length > MAX_QUERY_LENGTH) {
+    return NextResponse.json(
+      { error: `Search terms must be ${MAX_QUERY_LENGTH} characters or fewer.` },
+      { status: 400 },
+    );
   }
 
   const local = searchLocalFoods(q);
-  const [usda, off] = await Promise.all([searchUSDA(q), searchOFF(q)]);
+  const [usda, off] = await Promise.all([
+    searchUsda(q, process.env.FDC_API_KEY || "DEMO_KEY"),
+    searchOff(q),
+  ]);
 
-  // Local (Nigerian/African) matches lead, since general databases cover
-  // USDA/OFF territory well already but barely touch these dishes.
-  const results = [...local.slice(0, 8), ...usda.slice(0, 6), ...off.slice(0, 6)];
+  // Local dishes lead; exact duplicates across sources are removed.
+  const results = mergeFoodResults(local.slice(0, 8), usda.results.slice(0, 6), off.results.slice(0, 6), 20);
+  const degraded = usda.status !== "ok" || off.status !== "ok";
 
-  return NextResponse.json({ results });
+  // Never cached at the CDN: Netlify's Next.js adapter keys its edge cache
+  // on its own query parameters, not on `q`, so a cached answer would be
+  // served for every search term.
+  return NextResponse.json(
+    { results, providers: { usda: usda.status, off: off.status }, degraded },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

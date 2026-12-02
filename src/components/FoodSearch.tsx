@@ -25,7 +25,7 @@ export default function FoodSearch({ onUse }: FoodSearchProps) {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<FoodResult | null>(null);
   const [qty, setQty] = useState("1");
-  const { results, loading, open, error, setOpen } = useFoodSearch(query);
+  const { results, degraded, loading, open, error, setOpen } = useFoodSearch(query);
 
   const apiServing = picked ? parseApiServing(picked.unitLabel) : null;
 
@@ -70,8 +70,21 @@ export default function FoodSearch({ onUse }: FoodSearchProps) {
         placeholder="Search a food (e.g. jollof rice, banana, chicken breast)..."
         className="w-full border border-gray-200 rounded-md px-3 py-2.5 text-sm bg-white"
       />
-      {loading && <p className="text-xs text-gray-400 mt-1">Searching...</p>}
-      {error && <p className="text-xs text-danger mt-1">{error}</p>}
+      {loading && (
+        <p className="text-xs text-gray-400 mt-1" role="status">
+          Searching...
+        </p>
+      )}
+      {error && (
+        <p className="text-xs text-danger mt-1" role="alert">
+          {error}
+        </p>
+      )}
+      {!loading && open && degraded && results.length > 0 && (
+        <p className="text-xs text-amber-700 mt-1" role="status">
+          Some food databases didn&apos;t respond, so results may be incomplete.
+        </p>
+      )}
 
       {open && results.length > 0 && (
         <ul className="absolute z-10 bg-white border border-gray-200 rounded-md mt-1 w-full max-h-56 overflow-y-auto shadow-lg">
@@ -99,7 +112,9 @@ export default function FoodSearch({ onUse }: FoodSearchProps) {
 
       {open && !loading && results.length === 0 && query.trim().length >= 2 && (
         <div className="absolute z-10 bg-white border border-gray-200 rounded-md mt-1 w-full px-3 py-2 text-xs text-gray-400 shadow-lg">
-          No matches - you can still add this meal manually below.
+          {degraded
+            ? "The food databases aren't responding right now. Try again in a moment, or add this meal manually below."
+            : "No matches - you can still add this meal manually below."}
         </div>
       )}
 
