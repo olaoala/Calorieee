@@ -33,14 +33,11 @@ export async function GET(request: NextRequest) {
   const results = mergeFoodResults(local.slice(0, 8), usda.results.slice(0, 6), off.results.slice(0, 6), 20);
   const degraded = usda.status !== "ok" || off.status !== "ok";
 
+  // Never cached at the CDN: Netlify's Next.js adapter keys its edge cache
+  // on its own query parameters, not on `q`, so a cached answer would be
+  // served for every search term.
   return NextResponse.json(
     { results, providers: { usda: usda.status, off: off.status }, degraded },
-    {
-      // Healthy answers are cached briefly at Netlify's edge, which cuts repeat
-      // calls to the free provider APIs. Degraded answers are never cached.
-      headers: degraded
-        ? { "Cache-Control": "no-store" }
-        : { "Cache-Control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400" },
-    },
+    { headers: { "Cache-Control": "no-store" } },
   );
 }

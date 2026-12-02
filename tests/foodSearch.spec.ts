@@ -117,7 +117,7 @@ describe("GET /api/food-search", () => {
     expect(r.cache).toBe("no-store");
   });
 
-  it("caches a healthy answer at the edge", async () => {
+  it("never caches answers, so each search term gets its own results", async () => {
     vi.stubGlobal("fetch", async (url: string) => {
       if (url.includes("nal.usda.gov")) return json(usdaBanana);
       if (url.startsWith("https://search.openfoodfacts.org/")) return json({ hits: [] });
@@ -125,6 +125,6 @@ describe("GET /api/food-search", () => {
     });
     const r = await call("banana");
     expect(r.body.degraded).toBe(false);
-    expect(r.cache).toContain("s-maxage=3600");
+    expect(r.cache).toBe("no-store");
   });
 });
