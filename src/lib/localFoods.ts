@@ -33,7 +33,17 @@ export const LOCAL_FOODS: FoodResult[] = [
   { id: "yam-porridge", source: "local", name: "Yam Porridge (Asaro)", caloriesPerUnit: 150, unitLabel: "100 g", proteinG: 3, carbsG: 24, fatG: 5, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "beans-porridge", source: "local", name: "Beans Porridge (Ewa Aganyin)", caloriesPerUnit: 140, unitLabel: "100 g", proteinG: 9, carbsG: 18, fatG: 4, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "moin-moin", source: "local", name: "Moin Moin", caloriesPerUnit: 180, unitLabel: "100 g", proteinG: 10, carbsG: 12, fatG: 10, fiberG: null, sugarG: null, sodiumMg: null },
-  { id: "akara", source: "local", name: "Akara (Bean Cakes)", caloriesPerUnit: 330, unitLabel: "1 piece (40g)", proteinG: 10, carbsG: 25, fatG: 20, fiberG: null, sugarG: null, sodiumMg: null },
+  // Akara / Kosai / Puff Puff were stored with per-100 g values under a
+  // "1 piece" label (330 kcal for a 40 g fritter = 825 kcal/100 g, which is
+  // impossible). Per-piece values below are per-100 g figures scaled to the
+  // stated piece weight. Akara: fried in vegetable oil, ~220 kcal, 12.1 g
+  // protein, 23.8 g carbs, 8.5 g fat per 100 g. Kosai: fried in palm oil,
+  // ~275 kcal, 13.1 g protein, 25.5 g carbs, 13.5 g fat per 100 g (both as
+  // published on fitnigerian.com, which appears to cite the Nigerian food
+  // composition table). Puff Puff: ~300 kcal/100 g estimate, consistent with
+  // recipe-based estimates of ~90 kcal per ball. Still estimates: oil uptake
+  // and piece size vary.
+  { id: "akara", source: "local", name: "Akara (Bean Cakes)", caloriesPerUnit: 88, unitLabel: "1 piece (40g)", proteinG: 4.8, carbsG: 9.5, fatG: 3.4, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "suya", source: "local", name: "Suya", caloriesPerUnit: 250, unitLabel: "100 g", proteinG: 25, carbsG: 4, fatG: 14, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "nkwobi", source: "local", name: "Nkwobi", caloriesPerUnit: 280, unitLabel: "100 g", proteinG: 15, carbsG: 4, fatG: 22, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "isi-ewu", source: "local", name: "Isi Ewu", caloriesPerUnit: 250, unitLabel: "100 g", proteinG: 18, carbsG: 3, fatG: 18, fiberG: null, sugarG: null, sodiumMg: null },
@@ -42,7 +52,7 @@ export const LOCAL_FOODS: FoodResult[] = [
   { id: "boiled-plantain", source: "local", name: "Boiled Plantain", caloriesPerUnit: 120, unitLabel: "100 g", proteinG: 1, carbsG: 29, fatG: 0.3, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "kelewele", source: "local", name: "Kelewele (Spiced Fried Plantain)", caloriesPerUnit: 260, unitLabel: "100 g", proteinG: 1.5, carbsG: 36, fatG: 12, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "chin-chin", source: "local", name: "Chin Chin", caloriesPerUnit: 450, unitLabel: "100 g", proteinG: 7, carbsG: 55, fatG: 22, fiberG: null, sugarG: null, sodiumMg: null },
-  { id: "puff-puff", source: "local", name: "Puff Puff", caloriesPerUnit: 300, unitLabel: "1 piece (30g)", proteinG: 4, carbsG: 42, fatG: 13, fiberG: null, sugarG: null, sodiumMg: null },
+  { id: "puff-puff", source: "local", name: "Puff Puff", caloriesPerUnit: 90, unitLabel: "1 piece (30g)", proteinG: 1.2, carbsG: 12.6, fatG: 3.9, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "meat-pie", source: "local", name: "Nigerian Meat Pie", caloriesPerUnit: 350, unitLabel: "1 piece (150g)", proteinG: 9, carbsG: 40, fatG: 17, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "fried-rice-naija", source: "local", name: "Nigerian Fried Rice", caloriesPerUnit: 190, unitLabel: "100 g", proteinG: 4, carbsG: 27, fatG: 7, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "waakye", source: "local", name: "Waakye", caloriesPerUnit: 180, unitLabel: "100 g", proteinG: 7, carbsG: 30, fatG: 3, fiberG: null, sugarG: null, sodiumMg: null },
@@ -72,7 +82,7 @@ export const LOCAL_FOODS: FoodResult[] = [
   { id: "miyan-kuka", source: "local", name: "Miyan Kuka (Baobab Soup)", caloriesPerUnit: 150, unitLabel: "100 g", proteinG: 6, carbsG: 8, fatG: 10, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "miyan-taushe", source: "local", name: "Miyan Taushe (Pumpkin Soup)", caloriesPerUnit: 180, unitLabel: "100 g", proteinG: 6, carbsG: 10, fatG: 13, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "dan-wake", source: "local", name: "Dan Wake", caloriesPerUnit: 160, unitLabel: "100 g", proteinG: 8, carbsG: 22, fatG: 4, fiberG: null, sugarG: null, sodiumMg: null },
-  { id: "kosai", source: "local", name: "Kosai", caloriesPerUnit: 330, unitLabel: "1 piece (40g)", proteinG: 10, carbsG: 25, fatG: 21, fiberG: null, sugarG: null, sodiumMg: null },
+  { id: "kosai", source: "local", name: "Kosai", caloriesPerUnit: 110, unitLabel: "1 piece (40g)", proteinG: 5.2, carbsG: 10.2, fatG: 5.4, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "masa", source: "local", name: "Masa (Rice Cakes)", caloriesPerUnit: 90, unitLabel: "1 piece (30g)", proteinG: 2, carbsG: 17, fatG: 1.5, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "kilishi", source: "local", name: "Kilishi (Spiced Dried Meat)", caloriesPerUnit: 350, unitLabel: "100 g", proteinG: 42, carbsG: 8, fatG: 16, fiberG: null, sugarG: null, sodiumMg: null },
   { id: "fura-da-nono", source: "local", name: "Fura da Nono", caloriesPerUnit: 90, unitLabel: "100 g", proteinG: 4, carbsG: 13, fatG: 2, fiberG: null, sugarG: null, sodiumMg: null },
