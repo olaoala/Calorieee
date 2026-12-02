@@ -67,6 +67,7 @@ export default function FoodSearch({ onUse }: FoodSearchProps) {
           setQuery(e.target.value);
           setPicked(null);
         }}
+        aria-label="Search foods"
         placeholder="Search a food (e.g. jollof rice, banana, chicken breast)..."
         className="w-full border border-gray-200 rounded-md px-3 py-2.5 text-sm bg-white"
       />
@@ -127,6 +128,7 @@ export default function FoodSearch({ onUse }: FoodSearchProps) {
               type="number"
               min={0}
               step="any"
+              aria-label="Quantity"
               value={qty}
               onChange={(e) => setQty(e.target.value)}
               className="w-20 border border-gray-200 rounded-md px-2 py-1.5 text-sm"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import FoodSearch from "@/components/FoodSearch";
 import type { MealTypeMeta } from "@/lib/mealMeta";
@@ -37,13 +37,69 @@ export default function AddFoodSheet({
   const [name, setName] = useState("");
   const [calories, setCalories] = useState("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<LoggedFoodInput | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  // The pages pass a new onClose on every render; read it through a ref so
+  // the dialog effect below only runs when the sheet opens or closes.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Accessible dialog behaviour: while open, focus moves into the sheet, Tab
+  // stays inside it and Escape closes it; when it closes, focus goes back to
+  // whatever opened it. While closed, the off-screen sheet is inert, so
+  // keyboard and screen-reader users can't land on invisible fields.
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    sheet.inert = !open;
+    if (!open) return;
+
+    const opener = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    setError(null);
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== "Tab" || !sheet) return;
+      const focusable = Array.from(
+        sheet.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [open]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const cal = parseInt(calories, 10);
     if (!name.trim() || isNaN(cal)) return;
     setSaving(true);
+    setError(null);
     // A search pick carries its own macros/source/portion; typing the name
     // or calories by hand after picking one invalidates that snapshot, so
     // only use it when the name still matches exactly what was picked.
@@ -51,11 +107,26 @@ export default function AddFoodSheet({
       picked && picked.name === name.trim() && picked.calories === cal
         ? picked
         : { ...EMPTY_NUTRITION, name: name.trim(), calories: cal, source: "manual" };
-    await onAdd(input);
-    setName("");
-    setCalories("");
-    setPicked(null);
-    setSaving(false);
+    try {
+      await onAdd(input);
+      setName("");
+      setCalories("");
+      setPicked(null);
+    } catch (err) {
+      // Keep what was typed so the person can just try again.
+      setError(err instanceof Error && err.message ? `Couldn't add this item: ${err.message}` : "Couldn't add this item. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(id: string) {
+    setError(null);
+    try {
+      await onRemove(id);
+    } catch {
+      setError("Couldn't remove that item. Please try again.");
+    }
   }
 
   const subtotal = items.reduce((s, m) => s + m.calories, 0);
@@ -69,6 +140,11 @@ export default function AddFoodSheet({
         }`}
       />
       <div
+        ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-hidden={!open}
         className={`fixed left-0 right-0 bottom-0 z-50 mx-auto max-w-2xl bg-gray-50 rounded-t-3xl shadow-2xl transition-transform duration-300 ease-out flex flex-col ${
           open ? "translate-y-0" : "translate-y-full"
         }`}
@@ -76,10 +152,12 @@ export default function AddFoodSheet({
       >
         <div className="w-10 h-1.5 bg-gray-300 rounded-full mx-auto mt-3 shrink-0" />
         <div className="flex items-center justify-between px-5 pt-3 pb-2 shrink-0">
-          <h2 className="text-base font-bold text-gray-900">
+          <h2 id={titleId} className="text-base font-bold text-gray-900">
             Add to {meta?.label ?? "meal"}
           </h2>
           <button
+            ref={closeRef}
+            type="button"
             onClick={onClose}
             aria-label="Close"
             className="w-8 h-8 rounded-full bg-white shadow-card flex items-center justify-center text-gray-500"
@@ -112,7 +190,8 @@ export default function AddFoodSheet({
                       <span className="flex items-center gap-3 shrink-0">
                         <span className="text-gray-500 text-xs">{m.calories} cal</span>
                         <button
-                          onClick={() => onRemove(m.id)}
+                          type="button"
+                          onClick={() => remove(m.id)}
                           aria-label={`Remove ${m.name}`}
                           className="text-gray-300 hover:text-danger"
                         >
@@ -135,6 +214,7 @@ export default function AddFoodSheet({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
+              aria-label="Food name"
               placeholder="Food name"
               required
               className="flex-1 min-w-[140px] border border-gray-200 rounded-md px-3 py-2.5 text-sm bg-white"
@@ -144,6 +224,7 @@ export default function AddFoodSheet({
               onChange={(e) => setCalories(e.target.value)}
               type="number"
               min={0}
+              aria-label="Calories"
               placeholder="Calories"
               required
               className="w-24 border border-gray-200 rounded-md px-3 py-2.5 text-sm bg-white"
@@ -153,9 +234,14 @@ export default function AddFoodSheet({
               disabled={saving}
               className="flex-1 sm:flex-none bg-accent text-white rounded-md px-4 py-2.5 text-sm font-medium disabled:opacity-60"
             >
-              Add item
+              {saving ? "Adding..." : "Add item"}
             </button>
           </form>
+          {error && (
+            <p role="alert" className="text-xs text-danger mt-2">
+              {error}
+            </p>
+          )}
           <p className="text-xs text-gray-400 mt-2">
             Keeps this sheet open so you can log the whole meal, one item at a time.
           </p>
