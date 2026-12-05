@@ -115,6 +115,9 @@ export default function RemindersPage() {
               <li key={reminder.id} className="flex justify-between items-center py-2.5 text-sm">
                 <span>
                   {reminder.time} - {reminder.label}
+                  {reminder.schedule_id && (
+                    <span className="block text-xs text-gray-400">From your meal schedule (edit it on the Plan page)</span>
+                  )}
                 </span>
                 <span className="flex items-center gap-3">
                   <label className="flex items-center gap-1.5 text-xs text-gray-500">

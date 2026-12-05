@@ -2,12 +2,13 @@
 
 import { useState, useMemo, useRef } from "react";
 import { addCalendarDays, formatDateKey, todayStr } from "@/lib/date";
-import type { LoggedFoodInput, MealScheduleItem, MealType } from "@/lib/types";
-import { MEAL_TYPES, mealMeta } from "@/lib/mealMeta";
+import type { LoggedFoodInput, MealScheduleDraft, MealScheduleItem, MealType } from "@/lib/types";
+import { mealMeta } from "@/lib/mealMeta";
 import AddFoodSheet from "@/components/AddFoodSheet";
 import SavedPlansSection from "@/components/SavedPlansSection";
+import ScheduleSlotModal from "@/components/ScheduleSlotModal";
 import ToastHost, { useToast } from "@/components/Toast";
-import { Plus } from "lucide-react";
+import { Bell, ChevronDown, ChevronUp, Plus } from "lucide-react";
 import { useMealsForDate } from "@/features/meals/hooks/useMealsForDate";
 import { useProfileSummary } from "@/features/profile/hooks/useProfileSummary";
 import { useMealSchedule } from "@/features/meals/hooks/useMealSchedule";
@@ -28,8 +29,8 @@ export default function PlansPage() {
     reload: reloadMeals,
   } = useMealsForDate(dateForView);
   const [sheetSlot, setSheetSlot] = useState<MealScheduleItem | null>(null);
-  const [scheduleLabel, setScheduleLabel] = useState("");
-  const [scheduleType, setScheduleType] = useState<MealType>("snack");
+  // null = modal closed, "new" = adding a slot, number = editing that slot
+  const [editingSlot, setEditingSlot] = useState<number | "new" | null>(null);
   const { message, show } = useToast();
   const stripRef = useRef<HTMLDivElement>(null);
   const {
@@ -70,24 +71,41 @@ export default function PlansPage() {
     return meals.filter((meal) => !meal.schedule_id && meal.type === slot.type);
   }
 
-  async function addScheduleSlot(e: React.FormEvent) {
-    e.preventDefault();
-    const label = scheduleLabel.trim();
-    if (!label) return;
-    await saveSchedule([...schedule, { type: scheduleType, label }]);
-    setScheduleLabel("");
+  const scheduleDrafts = (): MealScheduleDraft[] =>
+    schedule.map(({ id, type, label, time, remind }) => ({ id, type, label, time, remind }));
+
+  function saveSlot(draft: MealScheduleDraft) {
+    const drafts = scheduleDrafts();
+    if (editingSlot === "new") drafts.push(draft);
+    else if (typeof editingSlot === "number") drafts[editingSlot] = { ...draft, id: drafts[editingSlot].id };
+    saveSchedule(drafts);
+    setEditingSlot(null);
   }
 
-  function updateSchedule(index: number, direction: -1 | 1) {
+  function deleteSlot(index: number) {
+    saveSchedule(scheduleDrafts().filter((_, i) => i !== index));
+    setEditingSlot(null);
+  }
+
+  function moveSlot(index: number, direction: -1 | 1) {
     const nextIndex = index + direction;
     if (nextIndex < 0 || nextIndex >= schedule.length) return;
-    const next = schedule.map(({ type, label }) => ({ type, label }));
-    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
-    void saveSchedule(next);
+    const drafts = scheduleDrafts();
+    [drafts[index], drafts[nextIndex]] = [drafts[nextIndex], drafts[index]];
+    saveSchedule(drafts);
   }
 
-  function removeScheduleSlot(index: number) {
-    void saveSchedule(schedule.filter((_, itemIndex) => itemIndex !== index).map(({ type, label }) => ({ type, label })));
+  // Stable object for the modal, so typing isn't reset on every render.
+  const editingDraft = useMemo<MealScheduleDraft | null>(() => {
+    if (typeof editingSlot !== "number") return null;
+    const item = schedule[editingSlot];
+    return item ? { id: item.id, type: item.type, label: item.label, time: item.time, remind: item.remind } : null;
+  }, [editingSlot, schedule]);
+
+  function formatSlotTime(time: string) {
+    const [h, m] = time.split(":").map(Number);
+    const d = new Date(2000, 0, 1, h, m);
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   }
 
   function handlePlanApplied(count: number, planName: string) {
@@ -135,31 +153,74 @@ export default function PlansPage() {
         <div className="flex items-start justify-between gap-3 mb-3">
           <div>
             <h2 className="text-sm font-bold text-gray-900">Your meal schedule</h2>
-            <p className="text-xs text-gray-500 mt-0.5">Choose the slots you want each day.</p>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Tap a slot to edit it. Slots with a time can remind you to log.
+            </p>
           </div>
-          {scheduleSaving && <span className="text-xs text-gray-400">Saving...</span>}
+          <div className="flex items-center gap-2 shrink-0">
+            {scheduleSaving && (
+              <span className="text-xs text-gray-400" role="status">
+                Saving...
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setEditingSlot("new")}
+              aria-label="Add a meal slot"
+              className="w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center shadow-card"
+            >
+              <Plus size={16} />
+            </button>
+          </div>
         </div>
         {scheduleLoading ? (
           <div className="h-10 bg-gray-100 rounded-md animate-pulse" />
         ) : (
-          <div className="flex flex-col gap-2">
-            {schedule.map((item, index) => (
-              <div key={item.id} className="flex items-center gap-2 border border-gray-100 rounded-md px-2.5 py-2">
-                <span className="text-xs font-semibold text-gray-400 w-5">{index + 1}</span>
-                <span className="text-sm text-gray-800 flex-1 min-w-0 truncate">{item.label}</span>
-                <button type="button" onClick={() => updateSchedule(index, -1)} disabled={index === 0 || scheduleSaving} className="text-xs text-gray-500 disabled:opacity-30">Up</button>
-                <button type="button" onClick={() => updateSchedule(index, 1)} disabled={index === schedule.length - 1 || scheduleSaving} className="text-xs text-gray-500 disabled:opacity-30">Down</button>
-                <button type="button" onClick={() => removeScheduleSlot(index)} disabled={scheduleSaving} className="text-xs text-danger disabled:opacity-30">Remove</button>
-              </div>
-            ))}
-            <form onSubmit={addScheduleSlot} className="flex flex-wrap gap-2 pt-1">
-              <input value={scheduleLabel} onChange={(e) => setScheduleLabel(e.target.value)} placeholder="New slot (e.g. Afternoon snack)" maxLength={80} className="flex-1 min-w-[170px] border border-gray-200 rounded-md px-3 py-2 text-sm" />
-              <select value={scheduleType} onChange={(e) => setScheduleType(e.target.value as MealType)} className="border border-gray-200 rounded-md px-2 py-2 text-sm bg-white">
-                {MEAL_TYPES.map((meta) => <option key={meta.value} value={meta.value}>{meta.label}</option>)}
-              </select>
-              <button type="submit" disabled={scheduleSaving || !scheduleLabel.trim()} className="bg-accent-light text-accent rounded-md px-3 py-2 text-sm font-medium disabled:opacity-50">Add slot</button>
-            </form>
-          </div>
+          <ul className="flex flex-col gap-2">
+            {schedule.map((item, index) => {
+              const meta = mealMeta(item.type);
+              const Icon = meta.icon;
+              return (
+                <li key={item.id} className="flex items-center gap-1 border border-gray-100 rounded-lg pl-2 pr-1 py-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditingSlot(index)}
+                    className="flex items-center gap-2.5 flex-1 min-w-0 text-left py-0.5"
+                    aria-label={`Edit ${item.label}`}
+                  >
+                    <span className={`w-7 h-7 rounded-lg ${meta.bg} ${meta.text} flex items-center justify-center shrink-0`}>
+                      <Icon size={14} />
+                    </span>
+                    <span className="text-sm text-gray-800 truncate">{item.label}</span>
+                    {item.time && (
+                      <span className="text-xs text-gray-400 flex items-center gap-1 shrink-0">
+                        {formatSlotTime(item.time)}
+                        {item.remind && <Bell size={12} aria-label="Reminder on" />}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveSlot(index, -1)}
+                    disabled={index === 0}
+                    aria-label={`Move ${item.label} up`}
+                    className="p-1.5 text-gray-400 disabled:opacity-25"
+                  >
+                    <ChevronUp size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveSlot(index, 1)}
+                    disabled={index === schedule.length - 1}
+                    aria-label={`Move ${item.label} down`}
+                    className="p-1.5 text-gray-400 disabled:opacity-25"
+                  >
+                    <ChevronDown size={16} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
 
@@ -287,6 +348,13 @@ export default function PlansPage() {
           if (sheetSlot) await addMeal(sheetSlot.type, input);
         }}
         onRemove={removeMeal}
+      />
+      <ScheduleSlotModal
+        open={editingSlot !== null}
+        slot={editingDraft}
+        onSave={saveSlot}
+        onDelete={typeof editingSlot === "number" ? () => deleteSlot(editingSlot) : undefined}
+        onClose={() => setEditingSlot(null)}
       />
       <ToastHost message={message} />
     </div>
