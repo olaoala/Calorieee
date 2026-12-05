@@ -116,7 +116,7 @@ export default function ProfilePage() {
           editing={editing === "goal"}
           onEdit={() => startEdit("goal", goal)}
         >
-          <EditForm draft={draft} setDraft={setDraft} onSubmit={saveEdit} step={50} unit="kcal" />
+          <EditForm draft={draft} setDraft={setDraft} onSubmit={saveEdit} step={50} unit="kcal" min={1} max={20000} />
         </SettingRow>
 
         <SettingRow
@@ -127,7 +127,7 @@ export default function ProfilePage() {
           editing={editing === "weightGoal"}
           onEdit={() => startEdit("weightGoal", weightGoal)}
         >
-          <EditForm draft={draft} setDraft={setDraft} onSubmit={saveEdit} step={0.1} unit="kg" />
+          <EditForm draft={draft} setDraft={setDraft} onSubmit={saveEdit} step={0.1} unit="kg" min={0.1} max={500} />
         </SettingRow>
 
         <SettingRow
@@ -139,7 +139,7 @@ export default function ProfilePage() {
           onEdit={() => startEdit("water", waterTarget)}
           last
         >
-          <EditForm draft={draft} setDraft={setDraft} onSubmit={saveEdit} step={1} unit="cups" />
+          <EditForm draft={draft} setDraft={setDraft} onSubmit={saveEdit} step={1} unit="cups" min={1} max={50} />
         </SettingRow>
       </div>
 
@@ -231,19 +231,27 @@ function EditForm({
   onSubmit,
   step,
   unit,
+  min,
+  max,
 }: {
   draft: string;
   setDraft: (v: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   step: number;
   unit: string;
+  // Same limits as the database's CHECK constraints, so the browser explains
+  // an out-of-range value instead of the save failing with a database error.
+  min: number;
+  max: number;
 }) {
   return (
     <form onSubmit={onSubmit} className="flex gap-2">
       <input
         type="number"
         step={step}
-        min={0}
+        min={min}
+        max={max}
+        aria-label={unit}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         autoFocus
