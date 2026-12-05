@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import FoodSearch from "@/components/FoodSearch";
+import ReusableMealSuggestions from "@/components/ReusableMealSuggestions";
+import type { ReusableMealsApi } from "@/features/meal-plans/hooks/useReusableMeals";
 import type { MealTypeMeta } from "@/lib/mealMeta";
 import type { LoggedFoodInput, Meal } from "@/lib/types";
 import { EMPTY_NUTRITION } from "@/lib/types";
@@ -14,6 +16,27 @@ interface AddFoodSheetProps {
   onClose: () => void;
   onAdd: (input: LoggedFoodInput) => Promise<void> | void;
   onRemove: (id: string) => Promise<void> | void;
+  /** Reusable meals, for suggestions and "Save as reusable meal". */
+  reusable?: ReusableMealsApi;
+  /** Logs several items to this meal at once (a reusable meal suggestion). */
+  onAddItems?: (items: LoggedFoodInput[], planId: string) => Promise<void>;
+}
+
+function toInput(m: Meal): LoggedFoodInput {
+  return {
+    name: m.name,
+    calories: m.calories,
+    protein_g: m.protein_g,
+    carbs_g: m.carbs_g,
+    fat_g: m.fat_g,
+    fiber_g: m.fiber_g,
+    sugar_g: m.sugar_g,
+    sodium_mg: m.sodium_mg,
+    source: m.source,
+    source_id: m.source_id,
+    serving_qty: m.serving_qty,
+    serving_unit: m.serving_unit,
+  };
 }
 
 // Shows protein/carbs/fat for a logged item when at least one is known;
@@ -33,7 +56,13 @@ export default function AddFoodSheet({
   onClose,
   onAdd,
   onRemove,
+  reusable,
+  onAddItems,
 }: AddFoodSheetProps) {
+  const [savingAs, setSavingAs] = useState(false);
+  const [saveName, setSaveName] = useState("");
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [calories, setCalories] = useState("");
   const [saving, setSaving] = useState(false);
@@ -61,6 +90,8 @@ export default function AddFoodSheet({
     const opener = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     setError(null);
+    setSavingAs(false);
+    setSaveNote(null);
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -122,6 +153,23 @@ export default function AddFoodSheet({
   }
 
   const subtotal = items.reduce((s, m) => s + m.calories, 0);
+
+  async function saveAsReusable(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reusable || !meta || !saveName.trim() || items.length === 0) return;
+    setSaveBusy(true);
+    setError(null);
+    try {
+      await reusable.save(null, saveName.trim(), meta.value, items.map(toInput));
+      setSaveNote(`Saved "${saveName.trim()}" to your reusable meals`);
+      setSavingAs(false);
+      setSaveName("");
+    } catch (err) {
+      setError(err instanceof Error && err.message ? `Couldn't save it: ${err.message}` : "Couldn't save it. Please try again.");
+    } finally {
+      setSaveBusy(false);
+    }
+  }
 
   return (
     <>
@@ -194,6 +242,46 @@ export default function AddFoodSheet({
                   );
                 })}
               </ul>
+              {reusable && (
+                <div className="border-t border-gray-100 px-3.5 py-2">
+                  {savingAs ? (
+                    <form onSubmit={saveAsReusable} className="flex gap-2">
+                      <input
+                        value={saveName}
+                        onChange={(e) => setSaveName(e.target.value)}
+                        aria-label="Name for this reusable meal"
+                        placeholder="Name, e.g. Usual lunch"
+                        maxLength={80}
+                        autoFocus
+                        className="flex-1 min-w-0 border border-gray-200 rounded-md px-2.5 py-1.5 text-sm"
+                      />
+                      <button
+                        type="submit"
+                        disabled={saveBusy || !saveName.trim()}
+                        className="bg-accent text-white rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                      >
+                        {saveBusy ? "Saving..." : "Save"}
+                      </button>
+                      <button type="button" onClick={() => setSavingAs(false)} className="text-xs text-gray-500 px-1">
+                        Cancel
+                      </button>
+                    </form>
+                  ) : saveNote ? (
+                    <p className="text-xs text-accent" role="status">{saveNote}</p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSavingAs(true);
+                        setSaveName(meta ? `My ${meta.label.toLowerCase()}` : "");
+                      }}
+                      className="text-xs font-medium text-accent"
+                    >
+                      Save as reusable meal
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -230,6 +318,14 @@ export default function AddFoodSheet({
             <p role="alert" className="text-xs text-danger mt-2">
               {error}
             </p>
+          )}
+          {reusable && onAddItems && (
+            <ReusableMealSuggestions
+              meals={reusable.meals}
+              type={meta?.value ?? null}
+              mealLabel={meta?.label ?? "meal"}
+              onAdd={onAddItems}
+            />
           )}
         </div>
 

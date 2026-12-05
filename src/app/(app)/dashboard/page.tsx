@@ -9,6 +9,7 @@ import ToastHost, { useToast } from "@/components/Toast";
 import Link from "next/link";
 import { Plus, Droplet, Minus, Flame, Beef } from "lucide-react";
 import { useMealsForDate } from "@/features/meals/hooks/useMealsForDate";
+import { useReusableMeals } from "@/features/meal-plans/hooks/useReusableMeals";
 import { useDashboardProfile } from "@/features/profile/hooks/useDashboardProfile";
 import { useUserTimezone } from "@/features/profile/hooks/useUserTimezone";
 
@@ -38,9 +39,11 @@ export default function DashboardPage() {
     error: mealsError,
     addMeal: addMealForDate,
     removeMeal,
+    reload: reloadMeals,
   } = useMealsForDate(today);
   const [sheetType, setSheetType] = useState<MealType | null>(null);
   const { message, show } = useToast();
+  const reusable = useReusableMeals();
 
   async function addMeal(type: MealType, input: LoggedFoodInput) {
     await addMealForDate(type, input);
@@ -342,6 +345,13 @@ export default function DashboardPage() {
           if (sheetType) await addMeal(sheetType, input);
         }}
         onRemove={removeMeal}
+        reusable={reusable}
+        onAddItems={async (items, planId) => {
+          if (!sheetType) return;
+          await reusable.log([today], sheetType, items, { planId });
+          await reloadMeals();
+          show(`Added to ${mealMeta(sheetType).label}`);
+        }}
       />
       <ToastHost message={message} />
     </div>
