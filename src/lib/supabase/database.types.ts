@@ -1,5 +1,5 @@
 // Generated from the live Supabase project ("caloriees") on 2026-12-05 with
-// Supabase's type generator. Regenerate after every database migration so the
+// Supabase's type generator, plus the 20261205 slot-time migration. Regenerate after every database migration so the
 // compiler keeps the app's queries in line with the real tables and functions.
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
@@ -38,9 +38,33 @@ export type Database = {
         Relationships: [];
       };
       meal_schedule: {
-        Row: { id: string; label: string; position: number; type: string; user_id: string };
-        Insert: { id?: string; label: string; position: number; type: string; user_id: string };
-        Update: { id?: string; label?: string; position?: number; type?: string; user_id?: string };
+        Row: {
+          id: string;
+          label: string;
+          position: number;
+          remind: boolean;
+          time: string | null;
+          type: string;
+          user_id: string;
+        };
+        Insert: {
+          id?: string;
+          label: string;
+          position: number;
+          remind?: boolean;
+          time?: string | null;
+          type: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          label?: string;
+          position?: number;
+          remind?: boolean;
+          time?: string | null;
+          type?: string;
+          user_id?: string;
+        };
         Relationships: [];
       };
       meal_templates: {
@@ -227,6 +251,7 @@ export type Database = {
           id: string;
           label: string;
           last_sent_date: string | null;
+          schedule_id: string | null;
           time: string;
           user_id: string;
         };
@@ -236,6 +261,7 @@ export type Database = {
           id?: string;
           label: string;
           last_sent_date?: string | null;
+          schedule_id?: string | null;
           time: string;
           user_id: string;
         };
@@ -245,6 +271,7 @@ export type Database = {
           id?: string;
           label?: string;
           last_sent_date?: string | null;
+          schedule_id?: string | null;
           time?: string;
           user_id?: string;
         };
@@ -271,7 +298,11 @@ export type Database = {
       };
       replace_meal_schedule: {
         Args: { items: Json };
-        Returns: { id: string; label: string; position: number; type: string; user_id: string }[];
+        Returns: Database["public"]["Tables"]["meal_schedule"]["Row"][];
+      };
+      save_meal_schedule: {
+        Args: { items: Json };
+        Returns: Database["public"]["Tables"]["meal_schedule"]["Row"][];
       };
     };
     Enums: { [_ in never]: never };

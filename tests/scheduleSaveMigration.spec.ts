@@ -23,8 +23,9 @@ describe("atomic meal schedule save", () => {
     expect(sql).toMatch(/grant execute on function public\.replace_meal_schedule\(jsonb\) to authenticated/i);
   });
 
-  it("is what the app calls, instead of a separate delete then insert", () => {
-    expect(service).toMatch(/rpc\("replace_meal_schedule"/);
+  it("has been replaced in the app by save_meal_schedule, which keeps slot IDs", () => {
+    expect(service).toMatch(/rpc\("save_meal_schedule"/);
+    expect(service).not.toMatch(/rpc\("replace_meal_schedule"/);
     expect(service).not.toMatch(/\.delete\(\)/);
   });
 });

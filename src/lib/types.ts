@@ -113,6 +113,19 @@ export interface MealScheduleItem {
   position: number;
   type: MealType;
   label: string;
+  /** Usual time for this slot, "HH:MM" (24h), or null. */
+  time: string | null;
+  /** When true and `time` is set, the slot has its own reminder. */
+  remind: boolean;
+}
+
+/** What the app sends when saving a slot; `id` is omitted for new slots. */
+export interface MealScheduleDraft {
+  id?: string;
+  type: MealType;
+  label: string;
+  time: string | null;
+  remind: boolean;
 }
 
 export interface Reminder {
@@ -122,6 +135,8 @@ export interface Reminder {
   label: string;
   enabled: boolean;
   last_sent_date: string | null; // YYYY-MM-DD
+  /** Set when the reminder comes from a meal schedule slot. */
+  schedule_id: string | null;
 }
 
 export interface PushSubscriptionRow {
