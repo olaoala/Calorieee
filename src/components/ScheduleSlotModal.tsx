@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 import Modal from "@/components/Modal";
-import { MEAL_TYPES } from "@/lib/mealMeta";
+import MealTypePicker from "@/components/MealTypePicker";
 import type { MealScheduleDraft, MealType } from "@/lib/types";
 
 const EMPTY: MealScheduleDraft = { type: "snack", label: "", time: null, remind: false };
@@ -76,29 +76,7 @@ export default function ScheduleSlotModal({
           />
         </label>
 
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="text-sm font-medium text-gray-700 mb-1.5">Meal type</legend>
-          <div className="grid grid-cols-4 gap-2">
-            {MEAL_TYPES.map((meta) => {
-              const Icon = meta.icon;
-              const selected = draft.type === meta.value;
-              return (
-                <button
-                  key={meta.value}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setDraft({ ...draft, type: meta.value as MealType })}
-                  className={`flex flex-col items-center gap-1 rounded-lg border py-2 text-xs font-medium ${
-                    selected ? `${meta.bg} ${meta.text} border-current` : "border-gray-200 text-gray-500"
-                  }`}
-                >
-                  <Icon size={16} />
-                  {meta.label}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
+        <MealTypePicker value={draft.type} onChange={(type) => setDraft({ ...draft, type })} />
 
         <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
           Usual time <span className="text-xs font-normal text-gray-400">Optional</span>

@@ -1,116 +1,109 @@
 import { createClient } from "@/lib/supabase/client";
 import { assertDateKey } from "@/lib/date";
-import type { LoggedFoodInput, MealPlan, MealPlanItemWithTemplate, MealTemplate, MealType } from "@/lib/types";
+import type { LoggedFoodInput, MealTemplate, MealType, ReusableMeal } from "@/lib/types";
+import type { Json } from "@/lib/supabase/database.types";
 
-export async function getPlans(userId: string): Promise<MealPlan[]> {
+/** Deletes a reusable meal and the food items it held. Logged meals are kept. */
+export async function deletePlan(planId: string): Promise<void> {
+  const supabase = createClient();
+  const { data: links, error: readError } = await supabase
+    .from("meal_plan_items")
+    .select("template_id")
+    .eq("plan_id", planId);
+  if (readError) throw readError;
+  const { error } = await supabase.from("meal_plans").delete().eq("id", planId);
+  if (error) throw error;
+  const templateIds = (links ?? []).map((l) => l.template_id);
+  if (templateIds.length > 0) {
+    // Best effort: the meal itself is already gone, so don't fail the delete.
+    await supabase.from("meal_templates").delete().in("id", templateIds);
+  }
+}
+
+// ---------- Reusable meals (Dec 2026) ----------
+
+type TemplateRow = MealTemplate & { position?: number };
+
+function toItem(t: MealTemplate): LoggedFoodInput {
+  return {
+    name: t.name,
+    calories: t.calories,
+    protein_g: t.protein_g,
+    carbs_g: t.carbs_g,
+    fat_g: t.fat_g,
+    fiber_g: t.fiber_g,
+    sugar_g: t.sugar_g,
+    sodium_mg: t.sodium_mg,
+    source: t.source,
+    source_id: t.source_id,
+    serving_qty: t.serving_qty,
+    serving_unit: t.serving_unit,
+  };
+}
+
+/** Every reusable meal with its items, in one request. */
+export async function getReusableMeals(userId: string): Promise<ReusableMeal[]> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from("meal_plans")
-    .select("*")
+    .select("id, name, type, last_used_at, created_at, meal_plan_items(position, template:meal_templates(*))")
     .eq("user_id", userId)
     .order("created_at", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as MealPlan[];
+  type Row = {
+    id: string;
+    name: string;
+    type: MealType | null;
+    last_used_at: string | null;
+    meal_plan_items: { position: number; template: TemplateRow | null }[];
+  };
+  return ((data ?? []) as unknown as Row[]).map((row) => ({
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    last_used_at: row.last_used_at,
+    items: [...row.meal_plan_items]
+      .sort((a, b) => a.position - b.position)
+      .flatMap((i) => (i.template ? [toItem(i.template)] : [])),
+  }));
 }
 
-export async function createPlan(userId: string, name: string): Promise<MealPlan> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from("meal_plans")
-    .insert({ user_id: userId, name })
-    .select("*")
-    .single();
-  if (error) throw error;
-  return data as MealPlan;
-}
-
-export async function renamePlan(planId: string, name: string): Promise<void> {
-  const supabase = createClient();
-  const { error } = await supabase.from("meal_plans").update({ name }).eq("id", planId);
-  if (error) throw error;
-}
-
-// Deleting a plan cascades to its meal_plan_items (on delete cascade), but
-// leaves the templates themselves — they can still be reused in other plans.
-export async function deletePlan(planId: string): Promise<void> {
-  const supabase = createClient();
-  const { error } = await supabase.from("meal_plans").delete().eq("id", planId);
-  if (error) throw error;
-}
-
-// A plan's items joined with the template each one points at, in saved
-// order. Supabase's embedded-resource select does the join in one request;
-// RLS still requires the caller to own both the plan row (outer query) and
-// each template row (the plan_id/template_id policy on meal_plan_items).
-export async function getPlanItems(planId: string): Promise<MealPlanItemWithTemplate[]> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from("meal_plan_items")
-    .select("id, plan_id, template_id, position, template:meal_templates(*)")
-    .eq("plan_id", planId)
-    .order("position", { ascending: true });
-  if (error) throw error;
-  return (data ?? []) as unknown as MealPlanItemWithTemplate[];
-}
-
-export async function createTemplate(
-  userId: string,
+/** Creates (id null) or replaces a reusable meal in one transaction. Returns its id. */
+export async function saveReusableMeal(
+  id: string | null,
+  name: string,
   type: MealType,
-  input: LoggedFoodInput
-): Promise<MealTemplate> {
+  items: LoggedFoodInput[]
+): Promise<string> {
   const supabase = createClient();
-  const { data, error } = await supabase
-    .from("meal_templates")
-    .insert({
-      user_id: userId,
-      type,
-      name: input.name,
-      calories: input.calories,
-      protein_g: input.protein_g,
-      carbs_g: input.carbs_g,
-      fat_g: input.fat_g,
-      fiber_g: input.fiber_g,
-      sugar_g: input.sugar_g,
-      sodium_mg: input.sodium_mg,
-      source: input.source,
-      source_id: input.source_id,
-      serving_qty: input.serving_qty,
-      serving_unit: input.serving_unit,
-    })
-    .select("*")
-    .single();
+  const { data, error } = await supabase.rpc("save_reusable_meal", {
+    p_plan_id: id,
+    p_name: name,
+    p_type: type,
+    p_items: items as unknown as Json,
+  });
   if (error) throw error;
-  return data as MealTemplate;
+  return data as string;
 }
 
-// Replaces a plan's whole item list in one go (delete-all-then-reinsert,
-// the same pattern mealScheduleService uses for meal_schedule), so
-// reordering, adding, and removing items are all just "save this new
-// order" rather than separate operations with their own race conditions.
-export async function replacePlanItems(planId: string, templateIds: string[]): Promise<void> {
+/**
+ * Logs items to one or more days in one transaction (all days or none).
+ * planId only records that a reusable meal was used, for suggestion order.
+ */
+export async function logMealItems(
+  dates: string[],
+  type: MealType,
+  items: LoggedFoodInput[],
+  options: { scheduleId?: string; planId?: string } = {}
+): Promise<number> {
+  dates.forEach(assertDateKey);
   const supabase = createClient();
-  const { error: deleteError } = await supabase
-    .from("meal_plan_items")
-    .delete()
-    .eq("plan_id", planId);
-  if (deleteError) throw deleteError;
-
-  if (templateIds.length === 0) return;
-  const { error } = await supabase.from("meal_plan_items").insert(
-    templateIds.map((template_id, position) => ({ plan_id: planId, template_id, position }))
-  );
-  if (error) throw error;
-}
-
-// Atomic apply: one database round trip, one transaction, snapshot
-// semantics (editing the plan later never changes meals already applied).
-// Always appends — it never touches meals already logged for that date.
-export async function applyPlanToDate(planId: string, date: string): Promise<number> {
-  assertDateKey(date);
-  const supabase = createClient();
-  const { data, error } = await supabase.rpc("apply_meal_plan", {
-    p_plan_id: planId,
-    p_target_date: date,
+  const { data, error } = await supabase.rpc("log_meal_items", {
+    p_dates: dates,
+    p_type: type,
+    p_items: items as unknown as Json,
+    ...(options.scheduleId ? { p_schedule_id: options.scheduleId } : {}),
+    ...(options.planId ? { p_plan_id: options.planId } : {}),
   });
   if (error) throw error;
   return (data as number) ?? 0;

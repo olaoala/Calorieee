@@ -32,9 +32,30 @@ export type Database = {
         ];
       };
       meal_plans: {
-        Row: { created_at: string; id: string; name: string; user_id: string };
-        Insert: { created_at?: string; id?: string; name: string; user_id: string };
-        Update: { created_at?: string; id?: string; name?: string; user_id?: string };
+        Row: {
+          created_at: string;
+          id: string;
+          last_used_at: string | null;
+          name: string;
+          type: string | null;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          last_used_at?: string | null;
+          name: string;
+          type?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          last_used_at?: string | null;
+          name?: string;
+          type?: string | null;
+          user_id?: string;
+        };
         Relationships: [];
       };
       meal_schedule: {
@@ -295,6 +316,20 @@ export type Database = {
       apply_meal_plan: {
         Args: { p_plan_id: string; p_target_date: string };
         Returns: number;
+      };
+      log_meal_items: {
+        Args: {
+          p_dates: string[];
+          p_type: string;
+          p_items: Json;
+          p_schedule_id?: string;
+          p_plan_id?: string;
+        };
+        Returns: number;
+      };
+      save_reusable_meal: {
+        Args: { p_plan_id: string | null; p_name: string; p_type: string; p_items: Json };
+        Returns: string;
       };
       replace_meal_schedule: {
         Args: { items: Json };
