@@ -57,3 +57,48 @@ export function scaleFoodNutrients(
     sodium_mg: scaleNutrient(nutrients.sodiumMg, apiQuantity, quantity, 0),
   };
 }
+
+// Units that are already a weight or volume: portions are shown as amounts
+// ("150 g"). Anything else (piece, serving, slice...) is shown as a count.
+const MEASURED_UNITS = /^(g|gram|grams|ml|millilit(?:er|re)s?|oz|fl ?oz)$/i;
+
+export interface PortionOption {
+  /** Quantity in the food's own unit, ready for computeCaloriesFromApiUnit. */
+  quantity: number;
+  label: string;
+}
+
+function formatCount(n: number): string {
+  if (n === 0.5) return "½";
+  if (n % 1 === 0.5) return `${Math.floor(n)}½`;
+  return formatQuantity(n);
+}
+
+export function isMeasuredUnit(unit: string): boolean {
+  return MEASURED_UNITS.test(unit.trim());
+}
+
+/** Label for an amount, e.g. "150 g", "1½ pieces", "2 servings (1 cup)". */
+export function formatPortion(quantity: number, unit: string): string {
+  if (isMeasuredUnit(unit)) return `${formatQuantity(quantity)} ${unit}`;
+  const plural = quantity > 1 && /^[a-z]+$/i.test(unit) && !unit.endsWith("s") ? `${unit}s` : unit;
+  return `${formatCount(quantity)} ${quantity > 1 ? plural : unit}`;
+}
+
+/**
+ * Quick portion choices around the food's estimated serving, so people tap
+ * instead of typing: half, one, one and a half, two and three servings for
+ * weights ("50 g"…"300 g"), and ½, 1, 2, 3, 4 for counted things.
+ */
+export function portionOptions(serving: ApiServing): PortionOption[] {
+  const multiples = isMeasuredUnit(serving.unit) ? [0.5, 1, 1.5, 2, 3] : [0.5, 1, 2, 3, 4];
+  return multiples.map((m) => {
+    const quantity = Math.round(serving.quantity * m * 10) / 10;
+    return { quantity, label: formatPortion(quantity, serving.unit) };
+  });
+}
+
+/** Step for the − / + buttons: half the estimated serving. */
+export function portionStep(serving: ApiServing): number {
+  return Math.max(Math.round(serving.quantity * 5) / 10, 0.5);
+}

@@ -304,7 +304,7 @@ export default function SavedPlansSection({
                             ))}
                           </select>
                         </div>
-                        <FoodSearch onUse={addItemFromInput} />
+                        <FoodSearch onUse={addItemFromInput} actionLabel="Add to plan" />
                         <form onSubmit={addManual} className="flex flex-wrap gap-2 mb-3">
                           <input
                             value={manualName}

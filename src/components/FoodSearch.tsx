@@ -1,18 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import { Minus, Plus } from "lucide-react";
 import { useFoodSearch } from "@/features/food-search/hooks/useFoodSearch";
 import type { FoodResult } from "@/features/food-search/types";
 import {
   computeCaloriesFromApiUnit,
-  formatQuantity,
+  formatPortion,
   parseApiServing,
+  portionOptions,
+  portionStep,
   scaleFoodNutrients,
 } from "@/lib/foodUnits";
 import type { LoggedFoodInput } from "@/lib/types";
 
 interface FoodSearchProps {
-  onUse: (input: LoggedFoodInput) => void;
+  /** Called with the chosen food and portion. May be async: the button waits and shows errors. */
+  onUse: (input: LoggedFoodInput) => Promise<void> | void;
+  /** Text on the confirm button, e.g. "Add to Lunch". */
+  actionLabel?: string;
 }
 
 const SOURCE_LABEL: Record<FoodResult["source"], string> = {
@@ -21,43 +27,65 @@ const SOURCE_LABEL: Record<FoodResult["source"], string> = {
   local: "Nigerian & African",
 };
 
-export default function FoodSearch({ onUse }: FoodSearchProps) {
+export default function FoodSearch({ onUse, actionLabel = "Add" }: FoodSearchProps) {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<FoodResult | null>(null);
-  const [qty, setQty] = useState("1");
+  const [qty, setQty] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [useError, setUseError] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
   const { results, degraded, loading, open, error, setOpen } = useFoodSearch(query);
 
-  const apiServing = picked ? parseApiServing(picked.unitLabel) : null;
+  const serving = picked ? parseApiServing(picked.unitLabel) : null;
 
   function pick(result: FoodResult) {
     setPicked(result);
     setOpen(false);
-    setQty(String(parseApiServing(result.unitLabel).quantity));
+    setUseError(null);
+    setAdded(null);
+    setQty(parseApiServing(result.unitLabel).quantity);
   }
 
-  function confirmUse() {
-    if (!picked || !apiServing) return;
-    const qtyNum = parseFloat(qty) || 0;
-    const calories = computeCaloriesFromApiUnit(picked.caloriesPerUnit, apiServing.quantity, qtyNum);
-    const label = `${picked.name} (${formatQuantity(qtyNum)} ${apiServing.unit})`;
-    onUse({
-      name: label,
+  function step(direction: 1 | -1) {
+    if (!serving) return;
+    const next = Math.round((qty + direction * portionStep(serving)) * 10) / 10;
+    setQty(Math.max(portionStep(serving), next));
+  }
+
+  async function confirmUse() {
+    if (!picked || !serving || qty <= 0 || busy) return;
+    const calories = computeCaloriesFromApiUnit(picked.caloriesPerUnit, serving.quantity, qty);
+    const portion = formatPortion(qty, serving.unit);
+    const input: LoggedFoodInput = {
+      name: `${picked.name} (${portion})`,
       calories,
-      ...scaleFoodNutrients(picked, apiServing.quantity, qtyNum),
+      ...scaleFoodNutrients(picked, serving.quantity, qty),
       source: picked.source,
       source_id: picked.id,
-      serving_qty: qtyNum,
-      serving_unit: apiServing.unit,
-    });
-    setPicked(null);
-    setQuery("");
-    setQty("1");
+      serving_qty: qty,
+      serving_unit: serving.unit,
+    };
+    setBusy(true);
+    setUseError(null);
+    try {
+      await onUse(input);
+      setAdded(`Added ${picked.name} (${portion}, ${calories} cal)`);
+      setPicked(null);
+      setQuery("");
+      setQty(1);
+    } catch (err) {
+      setUseError(err instanceof Error && err.message ? `Couldn't add this: ${err.message}` : "Couldn't add this. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  const qtyNum = parseFloat(qty) || 0;
-  const previewCalories = picked && apiServing
-    ? computeCaloriesFromApiUnit(picked.caloriesPerUnit, apiServing.quantity, qtyNum)
+  const previewCalories = picked && serving
+    ? computeCaloriesFromApiUnit(picked.caloriesPerUnit, serving.quantity, qty)
     : 0;
+  const previewProtein = picked && serving && picked.proteinG !== null
+    ? Math.round((picked.proteinG / serving.quantity) * qty)
+    : null;
 
   return (
     <div className="relative mb-3">
@@ -66,6 +94,7 @@ export default function FoodSearch({ onUse }: FoodSearchProps) {
         onChange={(e) => {
           setQuery(e.target.value);
           setPicked(null);
+          setAdded(null);
         }}
         aria-label="Search foods"
         placeholder="Search a food (e.g. jollof rice, banana, chicken breast)..."
@@ -119,31 +148,84 @@ export default function FoodSearch({ onUse }: FoodSearchProps) {
         </div>
       )}
 
-      {picked && (
-        <div className="mt-2 text-sm bg-accent-light rounded-md px-3 py-2.5">
-          <div className="text-gray-700 font-medium mb-2">{picked.name}</div>
+      {added && !picked && (
+        <p className="text-xs text-accent mt-1.5" role="status">
+          {added}
+        </p>
+      )}
+
+      {picked && serving && (
+        <div className="mt-2 text-sm bg-accent-light rounded-md px-3 py-3">
+          <div className="text-gray-800 font-medium">{picked.name}</div>
+          <div className="text-xs text-gray-500 mb-2.5">
+            Estimated serving: {picked.unitLabel} · {Math.round(picked.caloriesPerUnit)} cal
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 mb-2.5" role="group" aria-label="Portion">
+            {portionOptions(serving).map((option) => (
+              <button
+                key={option.quantity}
+                type="button"
+                onClick={() => setQty(option.quantity)}
+                aria-pressed={qty === option.quantity}
+                className={`px-2.5 py-1.5 rounded-full text-xs border ${
+                  qty === option.quantity
+                    ? "bg-accent text-white border-accent"
+                    : "bg-white text-gray-700 border-gray-200"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
 
           <div className="flex items-center gap-2">
-            <input
-              type="number"
-              min={0}
-              step="any"
-              aria-label="Quantity"
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-              className="w-20 border border-gray-200 rounded-md px-2 py-1.5 text-sm"
-            />
-            <span className="text-xs text-gray-500 flex-1">
-              {apiServing ? `API serving: ${picked.unitLabel}` : ""}
+            <button
+              type="button"
+              onClick={() => step(-1)}
+              aria-label="Less"
+              className="w-8 h-8 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600"
+            >
+              <Minus size={14} />
+            </button>
+            <span className="flex-1 text-center" aria-live="polite">
+              <span className="font-semibold text-gray-900">{formatPortion(qty, serving.unit)}</span>
+              <span className="block text-xs text-gray-500">
+                {previewCalories} cal{previewProtein !== null && ` · ${previewProtein}g protein`}
+              </span>
             </span>
             <button
               type="button"
-              onClick={confirmUse}
-              className="bg-accent text-white rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap"
+              onClick={() => step(1)}
+              aria-label="More"
+              className="w-8 h-8 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-600"
             >
-              Use ({previewCalories} cal)
+              <Plus size={14} />
             </button>
           </div>
+
+          <div className="flex gap-2 mt-3">
+            <button
+              type="button"
+              onClick={() => setPicked(null)}
+              className="px-3 py-2 rounded-md text-xs font-medium text-gray-600 bg-white border border-gray-200"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmUse}
+              disabled={busy}
+              className="flex-1 bg-accent text-white rounded-md px-3 py-2 text-sm font-medium disabled:opacity-60"
+            >
+              {busy ? "Adding..." : `${actionLabel} · ${previewCalories} cal`}
+            </button>
+          </div>
+          {useError && (
+            <p role="alert" className="text-xs text-danger mt-2">
+              {useError}
+            </p>
+          )}
         </div>
       )}
     </div>

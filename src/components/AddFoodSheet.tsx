@@ -38,7 +38,6 @@ export default function AddFoodSheet({
   const [calories, setCalories] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<LoggedFoodInput | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -100,18 +99,11 @@ export default function AddFoodSheet({
     if (!name.trim() || isNaN(cal)) return;
     setSaving(true);
     setError(null);
-    // A search pick carries its own macros/source/portion; typing the name
-    // or calories by hand after picking one invalidates that snapshot, so
-    // only use it when the name still matches exactly what was picked.
-    const input: LoggedFoodInput =
-      picked && picked.name === name.trim() && picked.calories === cal
-        ? picked
-        : { ...EMPTY_NUTRITION, name: name.trim(), calories: cal, source: "manual" };
+    const input: LoggedFoodInput = { ...EMPTY_NUTRITION, name: name.trim(), calories: cal, source: "manual" };
     try {
       await onAdd(input);
       setName("");
       setCalories("");
-      setPicked(null);
     } catch (err) {
       // Keep what was typed so the person can just try again.
       setError(err instanceof Error && err.message ? `Couldn't add this item: ${err.message}` : "Couldn't add this item. Please try again.");
@@ -166,7 +158,7 @@ export default function AddFoodSheet({
           </button>
         </div>
 
-        <div className="px-5 pb-6 overflow-y-auto flex-1 min-h-0">
+        <div className="px-5 pb-4 overflow-y-auto flex-1 min-h-0">
           {items.length > 0 && (
             <div className="bg-white border border-gray-200 rounded-xl mb-4 overflow-hidden">
               <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-gray-100">
@@ -205,11 +197,8 @@ export default function AddFoodSheet({
             </div>
           )}
 
-          <FoodSearch onUse={(input) => {
-            setPicked(input);
-            setName(input.name);
-            setCalories(String(input.calories));
-          }} />
+          <FoodSearch onUse={onAdd} actionLabel={`Add to ${meta?.label ?? "meal"}`} />
+          <p className="text-xs font-semibold text-gray-500 mt-4 mb-1.5">Not in the list? Add it yourself</p>
           <form onSubmit={submit} className="flex flex-wrap gap-2">
             <input
               value={name}
@@ -242,9 +231,27 @@ export default function AddFoodSheet({
               {error}
             </p>
           )}
-          <p className="text-xs text-gray-400 mt-2">
-            Keeps this sheet open so you can log the whole meal, one item at a time.
-          </p>
+        </div>
+
+        <div
+          className="shrink-0 border-t border-gray-200 bg-white px-5 pt-3 flex items-center gap-3"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        >
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-bold text-gray-900">{subtotal} cal</div>
+            <div className="text-xs text-gray-500">
+              {items.length === 0
+                ? "Nothing logged yet"
+                : `${items.length} item${items.length > 1 ? "s" : ""} in ${meta?.label ?? "this meal"}`}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="bg-gray-900 text-white rounded-md px-6 py-2.5 text-sm font-semibold"
+          >
+            Done
+          </button>
         </div>
       </div>
     </>
