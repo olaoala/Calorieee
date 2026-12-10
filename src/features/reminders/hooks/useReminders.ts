@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { trackLoading } from "@/lib/loadingBus";
 import { getCurrentUser } from "@/features/auth/services/authService";
 import {
   addReminder as addReminderRow,
@@ -16,23 +17,35 @@ export function useReminders() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const user = await getCurrentUser();
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-      setUserId(user.id);
-      setReminders(await getReminders(user.id));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load reminders.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // Only the first load shows the page skeleton; later reloads keep the
+  // current data on screen and show the top progress bar instead.
+  const loadedRef = useRef(false);
+  const load = useCallback(
+    () =>
+      trackLoading(
+        (async () => {
+          if (!loadedRef.current) setLoading(true);
+          setError(null);
+          try {
+            const user = await getCurrentUser();
+            if (!user) {
+              setLoading(false);
+              return;
+            }
+            setUserId(user.id);
+            setReminders(await getReminders(user.id));
+            loadedRef.current = true;
+          } catch (err) {
+            setError(
+              err instanceof Error ? err.message : "Could not load reminders.",
+            );
+          } finally {
+            setLoading(false);
+          }
+        })(),
+      ),
+    [],
+  );
 
   useEffect(() => {
     load();
@@ -41,27 +54,36 @@ export function useReminders() {
   const addReminder = useCallback(
     async (time: string, label: string) => {
       if (!userId) return;
-      await addReminderRow(userId, time, label);
+      await trackLoading(addReminderRow(userId, time, label));
       await load();
     },
-    [load, userId]
+    [load, userId],
   );
 
   const toggleReminder = useCallback(
     async (reminder: Reminder) => {
-      await setReminderEnabled(reminder.id, !reminder.enabled);
+      await trackLoading(setReminderEnabled(reminder.id, !reminder.enabled));
       await load();
     },
-    [load]
+    [load],
   );
 
   const removeReminder = useCallback(
     async (id: string) => {
-      await deleteReminder(id);
+      await trackLoading(deleteReminder(id));
       await load();
     },
-    [load]
+    [load],
   );
 
-  return { userId, reminders, loading, error, reload: load, addReminder, toggleReminder, removeReminder };
+  return {
+    userId,
+    reminders,
+    loading,
+    error,
+    reload: load,
+    addReminder,
+    toggleReminder,
+    removeReminder,
+  };
 }

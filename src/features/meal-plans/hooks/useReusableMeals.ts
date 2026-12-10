@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { trackLoading } from "@/lib/loadingBus";
 import {
   deletePlan,
   getReusableMeals,
@@ -33,7 +34,7 @@ export function useReusableMeals(): ReusableMealsApi {
 
   const load = useCallback(async (uid: string) => {
     try {
-      setMeals(await getReusableMeals(uid));
+      setMeals(await trackLoading(getReusableMeals(uid)));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your reusable meals.");
@@ -60,7 +61,7 @@ export function useReusableMeals(): ReusableMealsApi {
 
   const save = useCallback<ReusableMealsApi["save"]>(
     async (id, name, type, items) => {
-      const savedId = await saveReusableMeal(id, name, type, items);
+      const savedId = await trackLoading(saveReusableMeal(id, name, type, items));
       if (userId) await load(userId);
       return savedId;
     },
@@ -68,12 +69,12 @@ export function useReusableMeals(): ReusableMealsApi {
   );
 
   const remove = useCallback<ReusableMealsApi["remove"]>(async (id) => {
-    await deletePlan(id);
+    await trackLoading(deletePlan(id));
     setMeals((prev) => prev.filter((m) => m.id !== id));
   }, []);
 
   const log = useCallback<ReusableMealsApi["log"]>(async (dates, type, items, options = {}) => {
-    const count = await logMealItems(dates, type, items, options);
+    const count = await trackLoading(logMealItems(dates, type, items, options));
     if (options.planId) {
       const now = new Date().toISOString();
       setMeals((prev) => prev.map((m) => (m.id === options.planId ? { ...m, last_used_at: now } : m)));

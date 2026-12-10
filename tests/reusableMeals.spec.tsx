@@ -142,7 +142,7 @@ describe("suggestions in the add-meal sheet", () => {
     const jollof = meal("p1", "Jollof lunch", "lunch", null, [item("Rice", 400), item("Chicken", 250)]);
     render(<ReusableMealSuggestions meals={[jollof]} type="lunch" mealLabel="Lunch" onAdd={onAdd} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Jollof lunch/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Jollof lunch/ }));
     fireEvent.change(screen.getByLabelText("Calories for Rice"), { target: { value: "300" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add to Lunch · 550 cal" })));
 

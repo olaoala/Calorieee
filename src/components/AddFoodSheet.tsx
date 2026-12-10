@@ -63,6 +63,7 @@ export default function AddFoodSheet({
   const [saveName, setSaveName] = useState("");
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveNote, setSaveNote] = useState<string | null>(null);
+  const [openRequest, setOpenRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [name, setName] = useState("");
   const [calories, setCalories] = useState("");
   const [saving, setSaving] = useState(false);
@@ -285,7 +286,14 @@ export default function AddFoodSheet({
             </div>
           )}
 
-          <FoodSearch onUse={onAdd} actionLabel={`Add to ${meta?.label ?? "meal"}`} />
+          <FoodSearch
+            onUse={onAdd}
+            actionLabel={`Add to ${meta?.label ?? "meal"}`}
+            savedMeals={reusable && onAddItems ? reusable.meals : []}
+            savedMealType={meta?.value ?? null}
+            onQuickAddSavedMeal={onAddItems ? (meal) => onAddItems(meal.items, meal.id) : undefined}
+            onPickSavedMeal={(meal) => setOpenRequest({ id: meal.id, nonce: Date.now() })}
+          />
           <p className="text-xs font-semibold text-gray-500 mt-4 mb-1.5">Not in the list? Add it yourself</p>
           <form onSubmit={submit} className="flex flex-wrap gap-2">
             <input
@@ -325,6 +333,7 @@ export default function AddFoodSheet({
               type={meta?.value ?? null}
               mealLabel={meta?.label ?? "meal"}
               onAdd={onAddItems}
+              openRequest={openRequest}
             />
           )}
         </div>

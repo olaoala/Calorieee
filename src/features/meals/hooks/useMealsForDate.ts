@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { trackLoading } from "@/lib/loadingBus";
 import { getCurrentUser } from "@/features/auth/services/authService";
 import {
   addMealForDate,
@@ -40,34 +41,49 @@ export function useMealsForDate(date: string) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!date) {
-      setMeals([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const user = await getCurrentUser();
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-      setUserId(user.id);
-      setMeals(await getMealsForDate(user.id, date));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load meals.");
-    } finally {
-      setLoading(false);
-    }
-  }, [date]);
+  // Only the first load shows the page skeleton; later reloads keep the
+  // current data on screen and show the top progress bar instead.
+  const loadedRef = useRef(false);
+  const load = useCallback(
+    () =>
+      trackLoading(
+        (async () => {
+          if (!date) {
+            setMeals([]);
+            setLoading(false);
+            return;
+          }
+          if (!loadedRef.current) setLoading(true);
+          setError(null);
+          try {
+            const user = await getCurrentUser();
+            if (!user) {
+              setLoading(false);
+              return;
+            }
+            setUserId(user.id);
+            setMeals(await getMealsForDate(user.id, date));
+            loadedRef.current = true;
+          } catch (err) {
+            setError(
+              err instanceof Error ? err.message : "Could not load meals.",
+            );
+          } finally {
+            setLoading(false);
+          }
+        })(),
+      ),
+    [date],
+  );
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const total = useMemo(() => meals.reduce((sum, meal) => sum + meal.calories, 0), [meals]);
+  const total = useMemo(
+    () => meals.reduce((sum, meal) => sum + meal.calories, 0),
+    [meals],
+  );
 
   const macros = useMemo<MacroTotals>(() => {
     const protein = sumMacro(meals, (m) => m.protein_g);
@@ -86,19 +102,29 @@ export function useMealsForDate(date: string) {
   const addMeal = useCallback(
     async (type: MealType, input: LoggedFoodInput, scheduleId?: string) => {
       if (!userId) return;
-      await addMealForDate(userId, date, type, input, scheduleId);
+      await trackLoading(addMealForDate(userId, date, type, input, scheduleId));
       await load();
     },
-    [date, load, userId]
+    [date, load, userId],
   );
 
   const removeMeal = useCallback(
     async (id: string) => {
-      await removeMealById(id);
+      await trackLoading(removeMealById(id));
       await load();
     },
-    [load]
+    [load],
   );
 
-  return { userId, meals, total, macros, loading, error, reload: load, addMeal, removeMeal };
+  return {
+    userId,
+    meals,
+    total,
+    macros,
+    loading,
+    error,
+    reload: load,
+    addMeal,
+    removeMeal,
+  };
 }

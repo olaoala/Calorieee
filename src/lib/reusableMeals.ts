@@ -92,3 +92,17 @@ export function withCalories(item: LoggedFoodInput, calories: number): LoggedFoo
     serving_qty: item.serving_qty === null ? null : Math.round(item.serving_qty * ratio * 10) / 10,
   };
 }
+
+/**
+ * Reusable meals matching a search: every word typed must appear in the
+ * meal's name or one of its items ("jollof chick" finds "Jollof lunch" with
+ * Chicken). Best-ranked first.
+ */
+export function searchReusableMeals(meals: ReusableMeal[], query: string, type: MealType | null): ReusableMeal[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return rankSuggestions(meals, type).filter((meal) => {
+    const text = [meal.name, ...meal.items.map((i) => i.name)].join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}

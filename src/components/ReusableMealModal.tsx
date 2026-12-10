@@ -75,7 +75,32 @@ export default function ReusableMealModal({
     }
   }
 
-  const canSave = draft.name.trim().length > 0 && draft.items.length > 0 && !saving;
+  // A food typed into "Or type a food" but not added yet still counts.
+  function itemsWithPending(): LoggedFoodInput[] {
+    const calories = parseInt(manualCalories, 10);
+    if (manualName.trim() && !isNaN(calories)) {
+      return [...draft.items, { ...EMPTY_NUTRITION, name: manualName.trim(), calories, source: "manual" }];
+    }
+    return draft.items;
+  }
+
+  function trySave() {
+    const name = draft.name.trim();
+    const items = itemsWithPending();
+    if (!name) {
+      setError("Give the meal a name.");
+      return;
+    }
+    if (manualName.trim() && isNaN(parseInt(manualCalories, 10))) {
+      setError(`Add the calories for "${manualName.trim()}".`);
+      return;
+    }
+    if (items.length === 0) {
+      setError("Add at least one food: search above, or type a food and its calories.");
+      return;
+    }
+    run(() => onSave({ ...draft, name, items }));
+  }
 
   return (
     <Modal
@@ -99,8 +124,8 @@ export default function ReusableMealModal({
           </button>
           <button
             type="button"
-            onClick={() => run(() => onSave({ ...draft, name: draft.name.trim() }))}
-            disabled={!canSave}
+            onClick={trySave}
+            disabled={saving}
             className="bg-accent text-white rounded-lg px-5 py-2 text-sm font-semibold disabled:opacity-40"
           >
             {saving ? "Saving..." : "Save"}
