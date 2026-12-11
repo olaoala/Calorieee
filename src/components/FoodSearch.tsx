@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
+import { searchReusableMeals, totalCalories } from "@/lib/reusableMeals";
+import type { MealType, ReusableMeal } from "@/lib/types";
 import { useFoodSearch } from "@/features/food-search/hooks/useFoodSearch";
 import type { FoodResult } from "@/features/food-search/types";
 import {
@@ -19,6 +21,13 @@ interface FoodSearchProps {
   onUse: (input: LoggedFoodInput) => Promise<void> | void;
   /** Text on the confirm button, e.g. "Add to Lunch". */
   actionLabel?: string;
+  /** Reusable meals to search alongside foods; listed first as "Your meals". */
+  savedMeals?: ReusableMeal[];
+  savedMealType?: MealType | null;
+  /** Add a reusable meal as saved, in one tap. */
+  onQuickAddSavedMeal?: (meal: ReusableMeal) => Promise<void>;
+  /** Open a reusable meal to adjust it before adding. */
+  onPickSavedMeal?: (meal: ReusableMeal) => void;
 }
 
 const SOURCE_LABEL: Record<FoodResult["source"], string> = {
@@ -27,7 +36,14 @@ const SOURCE_LABEL: Record<FoodResult["source"], string> = {
   local: "Nigerian & African",
 };
 
-export default function FoodSearch({ onUse, actionLabel = "Add" }: FoodSearchProps) {
+export default function FoodSearch({
+  onUse,
+  actionLabel = "Add",
+  savedMeals = [],
+  savedMealType = null,
+  onQuickAddSavedMeal,
+  onPickSavedMeal,
+}: FoodSearchProps) {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<FoodResult | null>(null);
   const [qty, setQty] = useState(1);
@@ -37,6 +53,22 @@ export default function FoodSearch({ onUse, actionLabel = "Add" }: FoodSearchPro
   const { results, degraded, loading, open, error, setOpen } = useFoodSearch(query);
 
   const serving = picked ? parseApiServing(picked.unitLabel) : null;
+  const mealMatches = picked ? [] : searchReusableMeals(savedMeals, query, savedMealType).slice(0, 5);
+
+  async function quickAdd(meal: ReusableMeal) {
+    if (!onQuickAddSavedMeal || busy) return;
+    setBusy(true);
+    setUseError(null);
+    try {
+      await onQuickAddSavedMeal(meal);
+      setAdded(`Added ${meal.name} (${totalCalories(meal.items)} cal)`);
+      setQuery("");
+    } catch (err) {
+      setUseError(err instanceof Error && err.message ? `Couldn't add this: ${err.message}` : "Couldn't add this. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function pick(result: FoodResult) {
     setPicked(result);
@@ -97,7 +129,11 @@ export default function FoodSearch({ onUse, actionLabel = "Add" }: FoodSearchPro
           setAdded(null);
         }}
         aria-label="Search foods"
-        placeholder="Search a food (e.g. jollof rice, banana, chicken breast)..."
+        placeholder={
+          savedMeals.length > 0
+            ? "Search your meals or a food (e.g. jollof rice)..."
+            : "Search a food (e.g. jollof rice, banana, chicken breast)..."
+        }
         className="w-full border border-gray-200 rounded-md px-3 py-2.5 text-sm bg-white"
       />
       {loading && (
@@ -116,31 +152,77 @@ export default function FoodSearch({ onUse, actionLabel = "Add" }: FoodSearchPro
         </p>
       )}
 
-      {open && results.length > 0 && (
-        <ul className="absolute z-10 bg-white border border-gray-200 rounded-md mt-1 w-full max-h-56 overflow-y-auto shadow-lg">
-          {results.map((result) => (
-            <li key={`${result.source}-${result.id}`}>
-              <button
-                type="button"
-                onClick={() => pick(result)}
-                className="w-full text-left px-3 py-2 text-sm hover:bg-accent-light"
-              >
-                <div>
-                  {result.name}
-                  {result.brand ? <span className="text-gray-400"> ({result.brand})</span> : null}
+      {(mealMatches.length > 0 || (open && results.length > 0)) && (
+        <div className="absolute z-10 bg-white border border-gray-200 rounded-md mt-1 w-full max-h-72 overflow-y-auto shadow-lg">
+          {mealMatches.length > 0 && (
+            <>
+              <div className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">Your meals</div>
+              <ul>
+                {mealMatches.map((meal) => (
+                  <li key={meal.id} className="flex items-center hover:bg-accent-light">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPickSavedMeal?.(meal);
+                        setQuery("");
+                      }}
+                      className="flex-1 min-w-0 text-left px-3 py-2 text-sm"
+                    >
+                      <div className="truncate">{meal.name}</div>
+                      <div className="text-xs text-gray-400 truncate">
+                        {totalCalories(meal.items)} cal · {meal.items.map((i) => i.name).join(", ")}
+                      </div>
+                    </button>
+                    {onQuickAddSavedMeal && (
+                      <button
+                        type="button"
+                        onClick={() => quickAdd(meal)}
+                        disabled={busy}
+                        aria-label={`Add ${meal.name} as saved`}
+                        className="mr-2 w-8 h-8 shrink-0 rounded-full bg-accent text-white flex items-center justify-center disabled:opacity-50"
+                      >
+                        <Plus size={15} />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {open && results.length > 0 && (
+            <>
+              {mealMatches.length > 0 && (
+                <div className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400 border-t border-gray-100">
+                  Foods
                 </div>
-                <div className="text-xs text-gray-400">
-                  {Math.round(result.caloriesPerUnit)} cal / {result.unitLabel} -{" "}
-                  {SOURCE_LABEL[result.source]}
-                  {result.proteinG !== null && ` · ${Math.round(result.proteinG)}g protein`}
-                </div>
-              </button>
-            </li>
-          ))}
-        </ul>
+              )}
+              <ul>
+                {results.map((result) => (
+                  <li key={`${result.source}-${result.id}`}>
+                    <button
+                      type="button"
+                      onClick={() => pick(result)}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-accent-light"
+                    >
+                      <div>
+                        {result.name}
+                        {result.brand ? <span className="text-gray-400"> ({result.brand})</span> : null}
+                      </div>
+                      <div className="text-xs text-gray-400">
+                        {Math.round(result.caloriesPerUnit)} cal / {result.unitLabel} -{" "}
+                        {SOURCE_LABEL[result.source]}
+                        {result.proteinG !== null && ` · ${Math.round(result.proteinG)}g protein`}
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
       )}
 
-      {open && !loading && results.length === 0 && query.trim().length >= 2 && (
+      {open && !loading && results.length === 0 && mealMatches.length === 0 && query.trim().length >= 2 && (
         <div className="absolute z-10 bg-white border border-gray-200 rounded-md mt-1 w-full px-3 py-2 text-xs text-gray-400 shadow-lg">
           {degraded
             ? "The food databases aren't responding right now. Try again in a moment, or add this meal manually below."
@@ -148,6 +230,11 @@ export default function FoodSearch({ onUse, actionLabel = "Add" }: FoodSearchPro
         </div>
       )}
 
+      {useError && !picked && (
+        <p role="alert" className="text-xs text-danger mt-1.5">
+          {useError}
+        </p>
+      )}
       {added && !picked && (
         <p className="text-xs text-accent mt-1.5" role="status">
           {added}

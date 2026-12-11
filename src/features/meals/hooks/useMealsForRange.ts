@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { trackLoading } from "@/lib/loadingBus";
 import { getCurrentUser } from "@/features/auth/services/authService";
 import { getMealsForRange } from "@/features/meals/services/mealService";
 import type { Meal } from "@/lib/types";
@@ -16,27 +17,41 @@ export function useMealsForRange(startDate: string, endDate: string) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!startDate || !endDate) {
-      setMeals([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const user = await getCurrentUser();
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-      setMeals(await getMealsForRange(user.id, startDate, endDate));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load meal history.");
-    } finally {
-      setLoading(false);
-    }
-  }, [endDate, startDate]);
+  // Only the first load shows the page skeleton; later reloads keep the
+  // current data on screen and show the top progress bar instead.
+  const loadedRef = useRef(false);
+  const load = useCallback(
+    () =>
+      trackLoading(
+        (async () => {
+          if (!startDate || !endDate) {
+            setMeals([]);
+            setLoading(false);
+            return;
+          }
+          if (!loadedRef.current) setLoading(true);
+          setError(null);
+          try {
+            const user = await getCurrentUser();
+            if (!user) {
+              setLoading(false);
+              return;
+            }
+            setMeals(await getMealsForRange(user.id, startDate, endDate));
+            loadedRef.current = true;
+          } catch (err) {
+            setError(
+              err instanceof Error
+                ? err.message
+                : "Could not load meal history.",
+            );
+          } finally {
+            setLoading(false);
+          }
+        })(),
+      ),
+    [endDate, startDate],
+  );
 
   useEffect(() => {
     load();
@@ -61,7 +76,7 @@ export function useMealsForRange(startDate: string, endDate: string) {
 
   const totalConsumed = useMemo(
     () => meals.reduce((sum, meal) => sum + meal.calories, 0),
-    [meals]
+    [meals],
   );
 
   return { meals, days, totalConsumed, loading, error, reload: load };

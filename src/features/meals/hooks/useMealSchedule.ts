@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { trackLoading } from "@/lib/loadingBus";
 import { createClient } from "@/lib/supabase/client";
 import {
   DEFAULT_MEAL_SCHEDULE,
@@ -38,7 +39,7 @@ export function useMealSchedule() {
       const uid = data.session?.user.id;
       if (!uid) return;
       setUserId(uid);
-      const saved = await getMealSchedule(uid);
+      const saved = await trackLoading(getMealSchedule(uid));
       const list =
         saved.length > 0
           ? saved
@@ -70,7 +71,7 @@ export function useMealSchedule() {
         const next = pendingRef.current;
         pendingRef.current = null;
         try {
-          const saved = await saveMealSchedule(next);
+          const saved = await trackLoading(saveMealSchedule(next));
           savedRef.current = saved;
           // Only replace what's on screen if nothing newer is waiting, so a
           // quick second tap isn't undone by the first save's reply.

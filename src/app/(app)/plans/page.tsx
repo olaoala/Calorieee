@@ -5,7 +5,8 @@ import { addCalendarDays, formatDateKey, todayStr } from "@/lib/date";
 import type { LoggedFoodInput, MealScheduleDraft, MealScheduleItem, MealType } from "@/lib/types";
 import { mealMeta } from "@/lib/mealMeta";
 import AddFoodSheet from "@/components/AddFoodSheet";
-import SavedPlansSection from "@/components/SavedPlansSection";
+import ReusableMealsSection from "@/components/ReusableMealsSection";
+import { useReusableMeals } from "@/features/meal-plans/hooks/useReusableMeals";
 import ScheduleSlotModal from "@/components/ScheduleSlotModal";
 import ToastHost, { useToast } from "@/components/Toast";
 import { Bell, ChevronDown, ChevronUp, Plus } from "lucide-react";
@@ -32,6 +33,7 @@ export default function PlansPage() {
   // null = modal closed, "new" = adding a slot, number = editing that slot
   const [editingSlot, setEditingSlot] = useState<number | "new" | null>(null);
   const { message, show } = useToast();
+  const reusable = useReusableMeals();
   const stripRef = useRef<HTMLDivElement>(null);
   const {
     items: schedule,
@@ -108,13 +110,17 @@ export default function PlansPage() {
     return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   }
 
-  function handlePlanApplied(count: number, planName: string) {
-    show(
-      count > 0
-        ? `Added ${count} meal${count === 1 ? "" : "s"} from "${planName}" to ${applyLabel}`
-        : `"${planName}" has no items to add yet`
-    );
+  function handlePlanApplied(text: string) {
+    show(text);
     void reloadMeals();
+  }
+
+  async function addReusableItems(items: LoggedFoodInput[], planId: string) {
+    if (!sheetSlot) return;
+    const scheduleId = sheetSlot.id.startsWith("default-") ? undefined : sheetSlot.id;
+    await reusable.log([dateForView], sheetSlot.type, items, { scheduleId, planId });
+    await reloadMeals();
+    show(`Added to ${mealMeta(sheetSlot.type).label}`);
   }
 
   const goal = profile?.daily_goal ?? 2000;
@@ -224,6 +230,13 @@ export default function PlansPage() {
         )}
       </div>
 
+      <ReusableMealsSection
+        api={reusable}
+        startDate={dateForView}
+        startLabel={applyLabel}
+        onApplied={handlePlanApplied}
+      />
+
       <div ref={stripRef} className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
         {days.map((d) => {
           const selected = d.key === dateForView;
@@ -332,13 +345,6 @@ export default function PlansPage() {
         </div>
       )}
 
-      <SavedPlansSection
-        userId={userId}
-        targetDate={dateForView}
-        targetDateLabel={applyLabel}
-        onApplied={handlePlanApplied}
-      />
-
       <AddFoodSheet
         open={sheetSlot !== null}
         meta={sheetSlot ? mealMeta(sheetSlot.type) : null}
@@ -348,6 +354,8 @@ export default function PlansPage() {
           if (sheetSlot) await addMeal(sheetSlot.type, input);
         }}
         onRemove={removeMeal}
+        reusable={reusable}
+        onAddItems={addReusableItems}
       />
       <ScheduleSlotModal
         open={editingSlot !== null}

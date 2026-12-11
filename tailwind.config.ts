@@ -38,9 +38,14 @@ const config: Config = {
           "0%": { opacity: "0", transform: "translateY(4px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
+        "progress-slide": {
+          "0%": { transform: "translateX(-100%)" },
+          "100%": { transform: "translateX(250%)" },
+        },
       },
       animation: {
         "fade-in": "fade-in 0.2s ease-out",
+        "progress-slide": "progress-slide 1.1s ease-in-out infinite",
       },
     },
   },

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { trackLoading } from "@/lib/loadingBus";
 import { getCurrentUser } from "@/features/auth/services/authService";
 import {
   getLatestWeight,
@@ -18,29 +19,41 @@ export function useProfileSummary() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const user = await getCurrentUser();
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-      setUserId(user.id);
-      setEmail(user.email ?? "");
-      const [profileData, latestWeight] = await Promise.all([
-        getProfileSummary(user.id),
-        getLatestWeight(user.id),
-      ]);
-      setProfile(profileData);
-      setCurrentWeight(latestWeight);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load profile.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // Only the first load shows the page skeleton; later reloads keep the
+  // current data on screen and show the top progress bar instead.
+  const loadedRef = useRef(false);
+  const load = useCallback(
+    () =>
+      trackLoading(
+        (async () => {
+          if (!loadedRef.current) setLoading(true);
+          setError(null);
+          try {
+            const user = await getCurrentUser();
+            if (!user) {
+              setLoading(false);
+              return;
+            }
+            setUserId(user.id);
+            setEmail(user.email ?? "");
+            const [profileData, latestWeight] = await Promise.all([
+              getProfileSummary(user.id),
+              getLatestWeight(user.id),
+            ]);
+            setProfile(profileData);
+            setCurrentWeight(latestWeight);
+            loadedRef.current = true;
+          } catch (err) {
+            setError(
+              err instanceof Error ? err.message : "Could not load profile.",
+            );
+          } finally {
+            setLoading(false);
+          }
+        })(),
+      ),
+    [],
+  );
 
   useEffect(() => {
     load();
@@ -49,11 +62,20 @@ export function useProfileSummary() {
   const updateGoals = useCallback(
     async (updates: ProfileGoalUpdate) => {
       if (!userId) return;
-      await updateProfileGoals(userId, updates);
+      await trackLoading(updateProfileGoals(userId, updates));
       await load();
     },
-    [load, userId]
+    [load, userId],
   );
 
-  return { userId, email, profile, currentWeight, loading, error, reload: load, updateGoals };
+  return {
+    userId,
+    email,
+    profile,
+    currentWeight,
+    loading,
+    error,
+    reload: load,
+    updateGoals,
+  };
 }

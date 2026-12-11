@@ -93,6 +93,19 @@ export interface MealPlan {
   id: string;
   user_id: string;
   name: string;
+  /** Meal type the reusable meal is for; null for plans made before Dec 2026. */
+  type?: MealType | null;
+  /** Last time it was logged; used to order suggestions. */
+  last_used_at?: string | null;
+}
+
+/** A reusable meal with its food items, ready to log or edit. */
+export interface ReusableMeal {
+  id: string;
+  name: string;
+  type: MealType | null;
+  last_used_at: string | null;
+  items: LoggedFoodInput[];
 }
 
 export interface MealPlanItem {
